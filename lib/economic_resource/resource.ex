@@ -25,6 +25,9 @@ defmodule ValueFlows.EconomicResource do
     field(:note, :string)
     field(:tracking_identifier, :string)
 
+    # whether an event may take its quantity below zero (eg. a mutual credit account); by default it may not
+    field(:allow_negative, :boolean, default: false)
+
     belongs_to(:image, Bonfire.Files.Media)
 
     field(:classified_as, {:array, :string}, virtual: true)
@@ -65,7 +68,7 @@ defmodule ValueFlows.EconomicResource do
 
   @required ~w(name is_public)a
   @cast @required ++
-          ~w(note tracking_identifier current_location_id is_disabled image_id)a ++
+          ~w(note tracking_identifier current_location_id is_disabled image_id allow_negative)a ++
           ~w(primary_accountable_id state_id contained_in_id unit_of_effort_id conforms_to_id current_location_id)a
 
   def create_changeset(

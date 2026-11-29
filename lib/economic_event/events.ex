@@ -206,14 +206,62 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
 
   ## mutations
 
-  @doc "Create an event, and possibly linked resources"
+  @doc "Create an event, and possibly linked resources."
   def create(creator, event_attrs, extra_attrs \\ %{}) do
-    create_somethings(
-      creator,
-      prepare_create_attrs(event_attrs, creator),
-      extra_attrs
-    )
+    create_somethings(creator, prepare_create_attrs(event_attrs, creator), extra_attrs)
   end
+
+  @doc """
+  Creates the opposite of an event that moves a quantity between two resources (a transfer or a move): the provider and receiver, and the two resources, swapped, for the same quantity. The new event points to the first with `triggered_by`. If an event with the provider and receiver swapped already points to the first, that one is returned and nothing is created, so reversing an event again changes nothing. The user must be allowed to record the opposite event, as for any event.
+  """
+  def reverse(user, %EconomicEvent{} = event) do
+    event = preload_all(event)
+
+    reversal_filters = [
+      triggered_by_id: event.id,
+      provider_id: event.receiver_id,
+      receiver_id: event.provider_id
+    ]
+
+    cond do
+      not reversible?(event) ->
+        {:error, "Oops, only an event moving a quantity between two resources can be reversed."}
+
+      repo().exists?(Queries.query(EconomicEvent, reversal_filters)) ->
+        with {:ok, reversal} <- one(reversal_filters) do
+          {:ok, %{economic_event: preload_all(reversal), reciprocal_events: []}}
+        end
+
+      true ->
+        create(
+          user,
+          %{
+            action: event.action_id,
+            provider: event.receiver_id,
+            receiver: event.provider_id,
+            resource_inventoried_as: event.to_resource_inventoried_as_id,
+            to_resource_inventoried_as: event.resource_inventoried_as_id,
+            resource_quantity: Bonfire.Quantify.Measure.copy(event.resource_quantity),
+            effort_quantity: Bonfire.Quantify.Measure.copy(event.effort_quantity),
+            context_id: event.context_id,
+            note: e(event, :note, nil),
+            triggered_by: event.id
+          }
+          # a quantity or note the first event does not have is left out
+          |> Map.reject(fn {_key, value} -> is_nil(value) end)
+        )
+    end
+  end
+
+  defp reversible?(%{
+         action: %{resource_effect: resource_effect, onhand_effect: onhand_effect},
+         resource_inventoried_as_id: from,
+         to_resource_inventoried_as_id: to
+       })
+       when not is_nil(from) and not is_nil(to),
+       do: "decrementIncrement" in [resource_effect, onhand_effect]
+
+  defp reversible?(_event), do: false
 
   defp create_somethings(creator, event_attrs, extra_attrs \\ %{})
 
@@ -462,7 +510,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
       end
 
     create_somethings(creator, event_attrs, %{
-      new_inventoried_resource: new_inventoried_resource_attrs
+      new_inventoried_resource: put_allow_negative(new_inventoried_resource_attrs, event_attrs)
     })
   end
 
@@ -510,7 +558,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
       end
 
     create_somethings(creator, event_attrs, %{
-      new_inventoried_resource: new_inventoried_resource_attrs
+      new_inventoried_resource: put_allow_negative(new_inventoried_resource_attrs, event_attrs)
     })
   end
 
@@ -518,6 +566,10 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
     debug("Events.create_with_action: creating an event but not a resource")
     create_event(creator, event_attrs)
   end
+
+  # a resource made from another one does not inherit its `allow_negative`: the new one may go below zero only when the event's attrs say so
+  defp put_allow_negative(resource_attrs, event_attrs),
+    do: Map.put(resource_attrs, :allow_negative, Map.get(event_attrs, :allow_negative) == true)
 
   @doc "Create resource + event. Call create/3 instead."
   defp create_resource_and_event(
@@ -570,14 +622,31 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
 
   defp post_create_event(event, creator, attrs) do
     with event = preload_all(event),
-         {:ok, event} <- maybe_transfer_resource(event, creator),
-         {:ok, event} <- EventSideEffects.event_side_effects(event, current_user: creator),
+         {:ok, event} <- maybe_apply_to_resources(event, creator),
          {:ok, event} <- ValueFlows.Util.try_tag_thing(creator, event, attrs),
          {:ok, activity} <-
            ValueFlows.Util.publish(creator, event.action_id, event, attrs: attrs) do
       indexing_object_format(event) |> ValueFlows.Util.index_for_search(creator)
       {:ok, event}
     end
+  end
+
+  # an event by a remote actor is stored and shown, but does not move the quantities or holders of resources here: only the instance of the actor can say what its balances are
+  defp maybe_apply_to_resources(event, creator) do
+    if local_creator?(creator) do
+      with {:ok, event} <- maybe_transfer_resource(event, creator) do
+        EventSideEffects.event_side_effects(event, current_user: creator)
+      end
+    else
+      debug("Events.create: the creator is remote, so the event does not move any resource here")
+      {:ok, event}
+    end
+  end
+
+  defp local_creator?(creator) do
+    creator
+    |> repo().maybe_preload(character: [:peered])
+    |> Bonfire.Federate.ActivityPub.AdapterUtils.is_local?()
   end
 
   @doc """
@@ -684,23 +753,22 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
              id: to_resource_id
            ]),
          :ok <- validate_provider_is_primary_accountable(event),
-         # as the person acting, who must be allowed to update the resource itself: the event's own check does not cover that
-         {:ok, to_resource} <-
-           EconomicResources.update(
-             to_resource,
-             %{primary_accountable: receiver_id},
-             current_user: user
-           ) do
+         {:ok, to_resource} <- maybe_set_holder(to_resource, receiver_id, user) do
       debug("Events.maybe_transfer_resource: updated the primary_accountable of the to_resource")
 
       {:ok, %{event | to_resource_inventoried_as: to_resource}}
     else
-      _ ->
-        debug(
+      failure ->
+        # a transfer that could not change the holder of the receiving resource fails the event, rather than leaving the quantities to move without it
+        warn(
+          failure,
           "Events.maybe_transfer_resource: did not transfer the resource (could not find or update the to_resource, or user not authorized to do so)"
         )
 
-        {:ok, event}
+        case failure do
+          {:error, _} -> failure
+          other -> {:error, other}
+        end
     end
   end
 
@@ -708,6 +776,15 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
     debug("Events.maybe_transfer_resource: did not transfer the resource (criteria not met)")
 
     {:ok, event}
+  end
+
+  # a resource the receiver already holds needs no change, so no permission to change it either (eg. a transfer into the receiver's own resource)
+  defp maybe_set_holder(%{primary_accountable_id: receiver_id} = resource, receiver_id, _user),
+    do: {:ok, resource}
+
+  # as the person acting, who must be allowed to update the resource itself: the event's own check does not cover that
+  defp maybe_set_holder(resource, receiver_id, user) do
+    EconomicResources.update(resource, %{primary_accountable: receiver_id}, current_user: user)
   end
 
   defp validate_user_involvement(

@@ -202,9 +202,12 @@ defmodule ValueFlows.EconomicEvent.EventSideEffects do
         _opts
       )
       when onhand_unit == event_unit do
-    onhand_quantity = measurement_effect(operation, onhand_quantity, amount)
-
-    %{resource | onhand_quantity: onhand_quantity}
+    with {:ok, onhand_quantity} <-
+           measurement_effect(operation, onhand_quantity, amount,
+             allow_negative: allow_negative?(resource)
+           ) do
+      %{resource | onhand_quantity: onhand_quantity}
+    end
   end
 
   def quantity_effect(
@@ -217,9 +220,12 @@ defmodule ValueFlows.EconomicEvent.EventSideEffects do
         _opts
       )
       when accounting_unit == event_unit do
-    accounting_quantity = measurement_effect(operation, accounting_quantity, amount)
-
-    %{resource | accounting_quantity: accounting_quantity}
+    with {:ok, accounting_quantity} <-
+           measurement_effect(operation, accounting_quantity, amount,
+             allow_negative: allow_negative?(resource)
+           ) do
+      %{resource | accounting_quantity: accounting_quantity}
+    end
   end
 
   def quantity_effect(
@@ -228,14 +234,15 @@ defmodule ValueFlows.EconomicEvent.EventSideEffects do
           onhand_quantity_id: existing_quantity
         } = resource,
         by_quantity,
-        _,
+        operation,
         opts
       )
       when is_nil(existing_quantity) do
-    new_quantity = Bonfire.Quantify.Measure.copy(by_quantity)
-
-    # Set onhandQuantity on a resource with no previous onhandQuantity, as the person acting: they must be allowed to update the resource itself
-    with {:ok, resource} <-
+    # the quantity set must be in the unit of the resource's other quantity
+    with :ok <- same_unit(:accounting_quantity, resource, by_quantity),
+         {:ok, new_quantity} <- first_quantity(operation, resource, by_quantity),
+         # Set onhandQuantity on a resource with no previous onhandQuantity, as the person acting: they must be allowed to update the resource itself
+         {:ok, resource} <-
            EconomicResources.update(resource, %{onhand_quantity: new_quantity},
              current_user: opts[:current_user]
            ) do
@@ -249,14 +256,15 @@ defmodule ValueFlows.EconomicEvent.EventSideEffects do
           accounting_quantity_id: existing_quantity
         } = resource,
         by_quantity,
-        _,
+        operation,
         opts
       )
       when is_nil(existing_quantity) do
-    new_quantity = Bonfire.Quantify.Measure.copy(by_quantity)
-
-    # Set accountingQuantity on a resource with no previous accountingQuantity, as the person acting: they must be allowed to update the resource itself
-    with {:ok, resource} <-
+    # the quantity set must be in the unit of the resource's other quantity
+    with :ok <- same_unit(:onhand_quantity, resource, by_quantity),
+         {:ok, new_quantity} <- first_quantity(operation, resource, by_quantity),
+         # Set accountingQuantity on a resource with no previous accountingQuantity, as the person acting: they must be allowed to update the resource itself
+         {:ok, resource} <-
            EconomicResources.update(resource, %{accounting_quantity: new_quantity},
              current_user: opts[:current_user]
            ) do
@@ -268,16 +276,55 @@ defmodule ValueFlows.EconomicEvent.EventSideEffects do
     resource
   end
 
-  def measurement_effect("decrement", measurement, amount) do
-    # minus
-    measurement_effect(nil, measurement, -amount)
+  defp allow_negative?(resource), do: Map.get(resource, :allow_negative) == true
+
+  # the quantity a resource with none yet starts with: it held zero, so an increment makes it the amount, and a decrement makes it minus the amount, which only a resource allowed to go negative may hold
+  defp first_quantity("decrement", resource, %{has_numerical_value: amount} = by_quantity) do
+    if allow_negative?(resource) do
+      {:ok, %{Bonfire.Quantify.Measure.copy(by_quantity) | has_numerical_value: -amount}}
+    else
+      {:error, "The quantity of the resource cannot go below zero"}
+    end
   end
 
-  def measurement_effect(_, %{id: id} = _measurement, amount) do
-    Bonfire.Quantify.Measures.Queries.inc_quantity(id, amount)
-    # reload the measurement
-    {:ok, measurement} = Bonfire.Quantify.Measures.one(id: id)
-    measurement
+  defp first_quantity(_operation, _resource, by_quantity),
+    do: {:ok, Bonfire.Quantify.Measure.copy(by_quantity)}
+
+  # a resource's two quantities are in the same unit: an empty one takes the unit of the other
+  defp same_unit(other_field, resource, %{unit_id: event_unit}) do
+    case Map.get(resource, other_field) do
+      %{unit_id: other_unit} when other_unit != event_unit ->
+        {:error,
+         "The unit used for the event (#{event_unit}) does not match the unit of the existing resource's #{other_field} (#{other_unit})"}
+
+      _ ->
+        :ok
+    end
+  end
+
+  # an event with no quantity has no unit to check
+  defp same_unit(_other_field, _resource, _by_quantity), do: :ok
+
+  @doc "Adds the amount to a measure (subtracts it for \"decrement\"), as `{:ok, measure}`. Fails with an error, rather than raising, when the measure does not exist or the result would be below zero (unless `allow_negative: true`)."
+  def measurement_effect(operation, measurement, amount, opts \\ [])
+
+  def measurement_effect("decrement", measurement, amount, opts) do
+    # minus
+    measurement_effect(nil, measurement, -amount, opts)
+  end
+
+  def measurement_effect(_, %{id: id} = _measurement, amount, opts) do
+    case Bonfire.Quantify.Measures.Queries.inc_quantity(id, amount, opts) do
+      {1, _} ->
+        # reload the measurement
+        Bonfire.Quantify.Measures.one(id: id)
+
+      _ ->
+        # nothing was updated: either there is no such measure, or the update would take it below zero
+        with {:ok, _measurement} <- Bonfire.Quantify.Measures.one(id: id) do
+          {:error, "The quantity of the resource cannot go below zero"}
+        end
+    end
   end
 
   def return_updated_event(_event, {:error, e}) do

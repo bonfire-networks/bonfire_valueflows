@@ -140,6 +140,10 @@ defmodule ValueFlows.EconomicEvent.Queries do
     where(q, [event: c], c.id in ^ids)
   end
 
+  def filter(q, {:triggered_by_id, id}) when is_binary(id) do
+    where(q, [event: c], c.triggered_by_id == ^id)
+  end
+
   def filter(q, {:context_id, id}) when is_binary(id) do
     where(q, [event: c], c.context_id == ^id)
   end

@@ -395,7 +395,8 @@ defmodule ValueFlows.Simulate do
   end
 
   def fake_economic_resource!(user, overrides, unit) do
-    measure_attrs = %{unit_id: unit.id}
+    # a resource holds enough for the events the tests record on it: an event that takes it below zero is refused
+    measure_attrs = %{unit_id: unit.id, has_numerical_value: 100 + float()}
 
     measures = %{
       accounting_quantity: Bonfire.Quantify.Simulate.measure(measure_attrs),
@@ -406,6 +407,21 @@ defmodule ValueFlows.Simulate do
 
     {:ok, spec} = EconomicResources.create(user, economic_resource(overrides))
     spec
+  end
+
+  @doc "A resource holding exactly `amount` of `unit`, in both its accounting and its onhand quantity"
+  def fake_economic_resource_holding!(user, unit, amount, overrides \\ %{}) do
+    measure = fn -> %{unit_id: unit.id, has_numerical_value: amount} end
+
+    {:ok, resource} =
+      EconomicResources.create(
+        user,
+        economic_resource(
+          Map.merge(overrides, %{accounting_quantity: measure.(), onhand_quantity: measure.()})
+        )
+      )
+
+    resource
   end
 
   ## Aliases for functions in other Bonfire extensions ##
