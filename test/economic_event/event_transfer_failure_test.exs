@@ -22,7 +22,10 @@ defmodule ValueFlows.EconomicEvent.EventTransferFailureTest do
   end
 
   defp events_count(resource) do
-    from(e in EconomicEvent, where: e.resource_inventoried_as_id == ^resource.id, select: count(e.id))
+    from(e in EconomicEvent,
+      where: e.resource_inventoried_as_id == ^resource.id,
+      select: count(e.id)
+    )
     |> repo().one()
   end
 
