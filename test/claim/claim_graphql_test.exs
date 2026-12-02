@@ -66,6 +66,25 @@ defmodule ValueFlows.Claim.GraphQLTest do
       assert_claim(claim)
     end
 
+    test "creates a claim with a provider and receiver a guest cannot read" do
+      user = fake_agent!()
+      provider = fake_unreadable_agent!()
+      receiver = fake_unreadable_agent!()
+
+      assert {:error, :not_found} = Bonfire.Common.Needles.one(provider.id)
+      assert {:error, :not_found} = Bonfire.Common.Needles.one(receiver.id)
+
+      q = create_claim_mutation()
+      conn = user_conn(user)
+
+      vars = %{
+        claim: claim_input(%{"provider" => provider.id, "receiver" => receiver.id})
+      }
+
+      assert claim = grumble_post_key(q, conn, :create_claim, vars)["claim"]
+      assert_claim(claim)
+    end
+
     test "fails for a guest user" do
       q = create_claim_mutation()
 

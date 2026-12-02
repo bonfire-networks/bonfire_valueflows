@@ -67,9 +67,9 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
         ) do
       with {:ok, user} <- GraphQL.current_user_or_not_logged_in(info),
            {:ok, provider} <-
-             Needles.one(id: provider_id, skip_boundary_check: true),
+             Needles.one(provider_id, skip_boundary_check: true),
            {:ok, receiver} <-
-             Needles.one(id: receiver_id, skip_boundary_check: true),
+             Needles.one(receiver_id, skip_boundary_check: true),
            {:ok, claim} <- Claims.create(user, provider, receiver, attrs) do
         {:ok, %{claim: claim}}
       end

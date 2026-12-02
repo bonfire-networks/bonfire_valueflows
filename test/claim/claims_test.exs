@@ -95,6 +95,20 @@ defmodule ValueFlows.Claim.ClaimsTest do
       assert claim.receiver.id == receiver.id
     end
 
+    test "with a provider and receiver a guest cannot read" do
+      user = fake_agent!()
+      provider = fake_unreadable_agent!()
+      receiver = fake_unreadable_agent!()
+
+      assert {:error, :not_found} = Bonfire.Common.Needles.one(provider.id)
+      assert {:error, :not_found} = Bonfire.Common.Needles.one(receiver.id)
+
+      assert {:ok, claim} = Claims.create(user, provider, receiver, claim())
+      assert_claim(claim)
+      assert claim.provider.id == provider.id
+      assert claim.receiver.id == receiver.id
+    end
+
     test "with a context" do
       user = fake_agent!()
       provider = fake_agent!()

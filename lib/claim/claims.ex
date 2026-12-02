@@ -33,9 +33,9 @@ defmodule ValueFlows.Claim.Claims do
       attrs = prepare_attrs(attrs)
 
       with {:ok, provider_ptr} <-
-             Needles.one(id: provider.id, skip_boundary_check: true),
+             Needles.one(provider.id, skip_boundary_check: true),
            {:ok, receiver_ptr} <-
-             Needles.one(id: receiver.id, skip_boundary_check: true) do
+             Needles.one(receiver.id, skip_boundary_check: true) do
         Claim.create_changeset(creator, provider_ptr, receiver_ptr, attrs)
         |> Claim.validate_required()
         |> repo().insert()

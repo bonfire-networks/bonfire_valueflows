@@ -25,6 +25,19 @@ defmodule ValueFlows.Test.Faking do
   alias ValueFlows.Proposal
   alias ValueFlows.ValueCalculation
 
+  @doc "A user no guest can read: its boundary entries are removed, so the default `:read` check on it fails without a current user."
+  def fake_unreadable_agent! do
+    import Ecto.Query, only: [from: 2]
+
+    user = Bonfire.Me.Fake.fake_user!()
+
+    Bonfire.Common.Repo.delete_all(
+      from(c in Bonfire.Data.AccessControl.Controlled, where: c.id == ^user.id)
+    )
+
+    user
+  end
+
   # Proposals
   alias ValueFlows.Proposal.ProposedTo
   alias ValueFlows.Proposal.ProposedIntent
