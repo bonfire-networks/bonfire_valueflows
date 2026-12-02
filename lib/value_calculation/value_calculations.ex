@@ -26,6 +26,7 @@ defmodule ValueFlows.ValueCalculation.ValueCalculations do
   def apply_to(%EconomicEvent{} = event, %ValueCalculation{formula: formula} = _calc) do
     # TODO: consider other libs like https://github.com/narrowtux/abacus
     # see https://elixirforum.com/t/expression-evaluate-user-input-expressions/61126
+    # TODO: the result should stay a Decimal now that measures are decimals (it is converted to a float, and cast back to a decimal when the reciprocal event is saved)
     Formula2.parse_and_eval(formula, formula_env(event))
     ~> Formula2.decimal_to_float()
   end

@@ -179,8 +179,9 @@ defmodule ValueFlows.EconomicEvent.EventsResourcesGraphQLTest do
       assert event["resourceInventoriedAs"]["accountingQuantity"][
                "hasNumericalValue"
              ] ==
-               resource_inventoried_as.accounting_quantity.has_numerical_value +
-                 42
+               resource_inventoried_as.accounting_quantity.has_numerical_value
+               |> Decimal.add(42)
+               |> Decimal.to_float()
     end
 
     test "decrement an existing resource" do
@@ -232,8 +233,9 @@ defmodule ValueFlows.EconomicEvent.EventsResourcesGraphQLTest do
       assert event["resourceInventoriedAs"]["accountingQuantity"][
                "hasNumericalValue"
              ] ==
-               resource_inventoried_as.accounting_quantity.has_numerical_value -
-                 42
+               resource_inventoried_as.accounting_quantity.has_numerical_value
+               |> Decimal.sub(42)
+               |> Decimal.to_float()
     end
 
     test "fails if trying to increment a resource with a different unit" do
@@ -325,14 +327,16 @@ defmodule ValueFlows.EconomicEvent.EventsResourcesGraphQLTest do
       assert event["resourceInventoriedAs"]["accountingQuantity"][
                "hasNumericalValue"
              ] ==
-               resource_inventoried_as.accounting_quantity.has_numerical_value -
-                 42
+               resource_inventoried_as.accounting_quantity.has_numerical_value
+               |> Decimal.sub(42)
+               |> Decimal.to_float()
 
       assert event["toResourceInventoriedAs"]["accountingQuantity"][
                "hasNumericalValue"
              ] ==
-               to_resource_inventoried_as.accounting_quantity.has_numerical_value +
-                 42
+               to_resource_inventoried_as.accounting_quantity.has_numerical_value
+               |> Decimal.add(42)
+               |> Decimal.to_float()
     end
 
     test "create an economic resource produced by an economic event, and then transfer part of it" do
@@ -510,8 +514,9 @@ defmodule ValueFlows.EconomicEvent.EventsResourcesGraphQLTest do
       assert event["resourceInventoriedAs"]["accountingQuantity"][
                "hasNumericalValue"
              ] ==
-               resource_inventoried_as.accounting_quantity.has_numerical_value -
-                 42
+               resource_inventoried_as.accounting_quantity.has_numerical_value
+               |> Decimal.sub(42)
+               |> Decimal.to_float()
     end
 
     test "fails if the economic event consumes an economic resource that does not exist" do
@@ -611,14 +616,16 @@ defmodule ValueFlows.EconomicEvent.EventsResourcesGraphQLTest do
       assert event["resourceInventoriedAs"]["accountingQuantity"][
                "hasNumericalValue"
              ] ==
-               resource_inventoried_as.accounting_quantity.has_numerical_value -
-                 42
+               resource_inventoried_as.accounting_quantity.has_numerical_value
+               |> Decimal.sub(42)
+               |> Decimal.to_float()
 
       assert event["toResourceInventoriedAs"]["accountingQuantity"][
                "hasNumericalValue"
              ] ==
-               to_resource_inventoried_as.accounting_quantity.has_numerical_value +
-                 42
+               to_resource_inventoried_as.accounting_quantity.has_numerical_value
+               |> Decimal.add(42)
+               |> Decimal.to_float()
 
       assert event["toResourceInventoriedAs"]["primaryAccountable"]["id"] ==
                bob.id

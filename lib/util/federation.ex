@@ -165,8 +165,8 @@ defmodule ValueFlows.Util.Federation do
     with {:ok, activity} <- ActivityPub.create(activity_params) do
       # |> ActivityPub.Federator.Transformer.prepare_outgoing
 
-      debug(struct_to_json(activity.data), "final JSON data")
-      # IO.puts(struct_to_json(activity.object.data))
+      debug(nested_structs_to_json(activity.data), "final JSON data")
+      # IO.puts(nested_structs_to_json(activity.object.data))
 
       # if is_map_key(thing, :canonical_url) do
       #   Ecto.Changeset.change(thing, %{canonical_url: activity_object_id(activity)})
@@ -652,9 +652,10 @@ defmodule ValueFlows.Util.Federation do
     end
   end
 
-  def struct_to_json(struct) do
-    Jason.encode!(nested_structs_to_maps(struct))
-  end
+  # replaced by `Bonfire.Common.Enums.nested_structs_to_json/1`, which writes decimals as JSON numbers
+  # def struct_to_json(struct) do
+  #   Jason.encode!(nested_structs_to_maps(struct))
+  # end
 
   def maybe_id(thing, key) do
     e(thing, key, :id, nil) || e(thing, "#{key}_id", nil) || e(thing, key, nil)

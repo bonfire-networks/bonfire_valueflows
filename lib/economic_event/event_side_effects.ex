@@ -281,7 +281,12 @@ defmodule ValueFlows.EconomicEvent.EventSideEffects do
   # the quantity a resource with none yet starts with: it held zero, so an increment makes it the amount, and a decrement makes it minus the amount, which only a resource allowed to go negative may hold
   defp first_quantity("decrement", resource, %{has_numerical_value: amount} = by_quantity) do
     if allow_negative?(resource) do
-      {:ok, %{Bonfire.Quantify.Measure.copy(by_quantity) | has_numerical_value: -amount}}
+      {:ok,
+       %{
+         Bonfire.Quantify.Measure.copy(by_quantity)
+         | has_numerical_value:
+             amount |> Bonfire.Quantify.Measure.to_decimal() |> Decimal.negate()
+       }}
     else
       {:error, "The quantity of the resource cannot go below zero"}
     end
@@ -310,7 +315,12 @@ defmodule ValueFlows.EconomicEvent.EventSideEffects do
 
   def measurement_effect("decrement", measurement, amount, opts) do
     # minus
-    measurement_effect(nil, measurement, -amount, opts)
+    measurement_effect(
+      nil,
+      measurement,
+      amount |> Bonfire.Quantify.Measure.to_decimal() |> Decimal.negate(),
+      opts
+    )
   end
 
   def measurement_effect(_, %{id: id} = _measurement, amount, opts) do

@@ -13,7 +13,10 @@ defmodule ValueFlows.EconomicEvent.EventTransferFailureTest do
 
   defp measure_value(measure_id) do
     {:ok, measure} = Bonfire.Quantify.Measures.one(id: measure_id)
-    measure.has_numerical_value
+
+    # an exact decimal; to_integer raises if the amount has a fraction, so the comparisons stay exact
+    assert %Decimal{} = measure.has_numerical_value
+    Decimal.to_integer(measure.has_numerical_value)
   end
 
   defp onhand(resource) do

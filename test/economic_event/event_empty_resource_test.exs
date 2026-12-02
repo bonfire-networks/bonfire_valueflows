@@ -21,7 +21,10 @@ defmodule ValueFlows.EconomicEvent.EventEmptyResourceTest do
     {:ok, resource} = EconomicResources.one(id: resource.id)
 
     value = fn id ->
-      id && elem(Bonfire.Quantify.Measures.one(id: id), 1).has_numerical_value
+      # an exact decimal; to_integer raises if the amount has a fraction, so the comparisons stay exact
+      id &&
+        elem(Bonfire.Quantify.Measures.one(id: id), 1).has_numerical_value
+        |> then(fn %Decimal{} = value -> Decimal.to_integer(value) end)
     end
 
     {value.(resource.onhand_quantity_id), value.(resource.accounting_quantity_id)}

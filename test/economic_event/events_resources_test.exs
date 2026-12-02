@@ -126,13 +126,21 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
         event.to_resource_inventoried_as.accounting_quantity
       ])
 
-      assert event.resource_inventoried_as.accounting_quantity.has_numerical_value +
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.add(
+                 event.resource_inventoried_as.accounting_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.resource_inventoried_as.accounting_quantity.has_numerical_value
+             )
 
-      assert event.resource_inventoried_as.onhand_quantity.has_numerical_value +
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.add(
+                 event.resource_inventoried_as.onhand_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.resource_inventoried_as.onhand_quantity.has_numerical_value
+             )
     end
 
     test "With consume, If resource_inventoried_as and to_resource_inventoried_as are set, measures are decremented as expected" do
@@ -159,13 +167,21 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
         event.to_resource_inventoried_as.accounting_quantity
       ])
 
-      assert event.resource_inventoried_as.accounting_quantity.has_numerical_value -
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.sub(
+                 event.resource_inventoried_as.accounting_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.resource_inventoried_as.accounting_quantity.has_numerical_value
+             )
 
-      assert event.resource_inventoried_as.onhand_quantity.has_numerical_value -
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.sub(
+                 event.resource_inventoried_as.onhand_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.resource_inventoried_as.onhand_quantity.has_numerical_value
+             )
     end
 
     test "With consume, If resource_inventoried_as is set, measures are decremented as expected" do
@@ -189,13 +205,21 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
       # IO.inspect(event.resource_quantity.has_numerical_value)
       # IO.inspect(new_event.resource_inventoried_as.accounting_quantity.has_numerical_value)
 
-      assert event.resource_inventoried_as.accounting_quantity.has_numerical_value -
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.sub(
+                 event.resource_inventoried_as.accounting_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.resource_inventoried_as.accounting_quantity.has_numerical_value
+             )
 
-      assert event.resource_inventoried_as.onhand_quantity.has_numerical_value -
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.sub(
+                 event.resource_inventoried_as.onhand_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.resource_inventoried_as.onhand_quantity.has_numerical_value
+             )
     end
   end
 
@@ -237,13 +261,21 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
 
       assert {:ok, new_event} = EventSideEffects.event_side_effects(event)
 
-      assert event.resource_inventoried_as.accounting_quantity.has_numerical_value -
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.sub(
+                 event.resource_inventoried_as.accounting_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.resource_inventoried_as.accounting_quantity.has_numerical_value
+             )
 
-      assert event.resource_inventoried_as.onhand_quantity.has_numerical_value -
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.sub(
+                 event.resource_inventoried_as.onhand_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.resource_inventoried_as.onhand_quantity.has_numerical_value
+             )
     end
 
     test "if resource_inventoried_as is not set, to resource inventoried as should increment as expected" do
@@ -263,13 +295,21 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
 
       assert {:ok, new_event} = EventSideEffects.event_side_effects(event)
 
-      assert event.to_resource_inventoried_as.accounting_quantity.has_numerical_value +
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.add(
+                 event.to_resource_inventoried_as.accounting_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.to_resource_inventoried_as.accounting_quantity.has_numerical_value
+             )
 
-      assert event.to_resource_inventoried_as.onhand_quantity.has_numerical_value +
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.add(
+                 event.to_resource_inventoried_as.onhand_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.to_resource_inventoried_as.onhand_quantity.has_numerical_value
+             )
     end
 
     test "if both resources are set, the measures should change accordingly" do
@@ -291,21 +331,37 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
 
       assert {:ok, new_event} = EventSideEffects.event_side_effects(event)
 
-      assert event.resource_inventoried_as.accounting_quantity.has_numerical_value -
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.sub(
+                 event.resource_inventoried_as.accounting_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.resource_inventoried_as.accounting_quantity.has_numerical_value
+             )
 
-      assert event.resource_inventoried_as.onhand_quantity.has_numerical_value -
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.sub(
+                 event.resource_inventoried_as.onhand_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.resource_inventoried_as.onhand_quantity.has_numerical_value
+             )
 
-      assert event.to_resource_inventoried_as.accounting_quantity.has_numerical_value +
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.add(
+                 event.to_resource_inventoried_as.accounting_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.to_resource_inventoried_as.accounting_quantity.has_numerical_value
+             )
 
-      assert event.to_resource_inventoried_as.onhand_quantity.has_numerical_value +
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.add(
+                 event.to_resource_inventoried_as.onhand_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.to_resource_inventoried_as.onhand_quantity.has_numerical_value
+             )
     end
   end
 
@@ -352,9 +408,13 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
         new_event.resource_inventoried_as.accounting_quantity
       )
 
-      assert event.resource_inventoried_as.onhand_quantity.has_numerical_value -
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.sub(
+                 event.resource_inventoried_as.onhand_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.resource_inventoried_as.onhand_quantity.has_numerical_value
+             )
     end
 
     test "if resource_inventoried_as is not set, to resource inventoried as should increment as expected" do
@@ -374,9 +434,13 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
 
       assert {:ok, new_event} = EventSideEffects.event_side_effects(event)
 
-      assert event.to_resource_inventoried_as.onhand_quantity.has_numerical_value +
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.add(
+                 event.to_resource_inventoried_as.onhand_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.to_resource_inventoried_as.onhand_quantity.has_numerical_value
+             )
     end
 
     test "if both resources are set, the measures should change accordingly" do
@@ -409,13 +473,21 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
         new_event.to_resource_inventoried_as.accounting_quantity
       )
 
-      assert event.resource_inventoried_as.onhand_quantity.has_numerical_value -
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.sub(
+                 event.resource_inventoried_as.onhand_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.resource_inventoried_as.onhand_quantity.has_numerical_value
+             )
 
-      assert event.to_resource_inventoried_as.onhand_quantity.has_numerical_value +
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.add(
+                 event.to_resource_inventoried_as.onhand_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.to_resource_inventoried_as.onhand_quantity.has_numerical_value
+             )
     end
 
     test "if both resources are set, but with different measures, it should refuse to go ahead" do
@@ -550,9 +622,13 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
         new_event.resource_inventoried_as.onhand_quantity
       )
 
-      assert event.resource_inventoried_as.accounting_quantity.has_numerical_value -
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.sub(
+                 event.resource_inventoried_as.accounting_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.resource_inventoried_as.accounting_quantity.has_numerical_value
+             )
     end
 
     test "if resource_inventoried_as is not set, to resource inventoried as should increment as expected" do
@@ -572,9 +648,13 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
 
       assert {:ok, new_event} = EventSideEffects.event_side_effects(event)
 
-      assert event.to_resource_inventoried_as.accounting_quantity.has_numerical_value +
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.add(
+                 event.to_resource_inventoried_as.accounting_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.to_resource_inventoried_as.accounting_quantity.has_numerical_value
+             )
     end
 
     test "if both resources are set, the measures should change accordingly" do
@@ -606,13 +686,21 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
         new_event.to_resource_inventoried_as.onhand_quantity
       )
 
-      assert event.resource_inventoried_as.accounting_quantity.has_numerical_value -
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.sub(
+                 event.resource_inventoried_as.accounting_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.resource_inventoried_as.accounting_quantity.has_numerical_value
+             )
 
-      assert event.to_resource_inventoried_as.accounting_quantity.has_numerical_value +
-               event.resource_quantity.has_numerical_value ==
+      assert Decimal.equal?(
+               Decimal.add(
+                 event.to_resource_inventoried_as.accounting_quantity.has_numerical_value,
+                 event.resource_quantity.has_numerical_value
+               ),
                new_event.to_resource_inventoried_as.accounting_quantity.has_numerical_value
+             )
     end
   end
 end

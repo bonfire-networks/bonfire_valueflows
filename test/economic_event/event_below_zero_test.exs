@@ -13,7 +13,10 @@ defmodule ValueFlows.EconomicEvent.EventBelowZeroTest do
   defp onhand(resource) do
     {:ok, resource} = EconomicResources.one(id: resource.id)
     {:ok, measure} = Bonfire.Quantify.Measures.one(id: resource.onhand_quantity_id)
-    measure.has_numerical_value
+
+    # an exact decimal; to_integer raises if the amount has a fraction, so the comparisons stay exact
+    assert %Decimal{} = measure.has_numerical_value
+    Decimal.to_integer(measure.has_numerical_value)
   end
 
   defp events_count(resource) do

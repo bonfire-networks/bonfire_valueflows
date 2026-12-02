@@ -41,6 +41,7 @@ defmodule ValueFlows.EconomicEvent.EventResourceUpdatePermissionTest do
   defp onhand_value(resource) do
     {:ok, resource} = EconomicResources.one(id: resource.id)
     {:ok, measure} = Bonfire.Quantify.Measures.one(id: resource.onhand_quantity_id)
+    assert %Decimal{} = measure.has_numerical_value
     measure.has_numerical_value
   end
 
@@ -69,11 +70,11 @@ defmodule ValueFlows.EconomicEvent.EventResourceUpdatePermissionTest do
            "control: they may not update the resource"
 
     assert {:error, _} = consume_event(other, owner, resource, unit)
-    assert onhand_value(resource) == before
+    assert Decimal.equal?(onhand_value(resource), before)
 
     # control: the owner's own event lowers it
     assert {:ok, _} = consume_event(owner, owner, resource, unit)
-    assert onhand_value(resource) == before - 1
+    assert Decimal.equal?(onhand_value(resource), Decimal.sub(before, 1))
   end
 
   test "the owner's event sets the quantity on their resource (control)" do
