@@ -153,7 +153,9 @@ defmodule ValueFlows.Planning.Intent do
   end
 
   @behaviour Bonfire.Common.SchemaModule
+  @impl true
   def context_module, do: ValueFlows.Planning.Intent.Intents
+  @impl true
   def query_module, do: ValueFlows.Planning.Intent.Queries
 
   def follow_filters, do: [:default]

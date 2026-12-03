@@ -111,8 +111,8 @@ defmodule ValueFlows.Util do
         to
 
     to_feeds =
-      if module_enabled?(Bonfire.Social.Feeds, creator),
-        do: Bonfire.Social.Feeds.feed_ids(:notifications, to)
+      if feeds = maybe_module(Bonfire.Social.Feeds, creator),
+        do: feeds.feed_ids(:notifications, to)
 
     opts =
       opts ++
@@ -182,8 +182,8 @@ defmodule ValueFlows.Util do
 
       id_or_uri_or_username when is_binary(id_or_uri_or_username) ->
         uid(id_or_uri_or_username) ||
-          Bonfire.Federate.ActivityPub.AdapterUtils.get_by_url_ap_id_or_username(
-            id_or_uri_or_username
+          if(adapter_utils = maybe_module(Bonfire.Federate.ActivityPub.AdapterUtils),
+            do: adapter_utils.get_by_url_ap_id_or_username(id_or_uri_or_username)
           )
           |> uid()
 

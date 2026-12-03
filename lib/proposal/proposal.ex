@@ -97,7 +97,9 @@ defmodule ValueFlows.Proposal do
   end
 
   @behaviour Bonfire.Common.SchemaModule
+  @impl true
   def context_module, do: ValueFlows.Proposal.Proposals
+  @impl true
   def query_module, do: ValueFlows.Proposal.Queries
 
   def follow_filters, do: [:default]

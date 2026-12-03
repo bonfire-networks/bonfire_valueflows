@@ -117,9 +117,11 @@ defmodule ValueFlows.Planning.Commitment do
     do: [:resource_quantity, :effort_quantity]
 
   @behaviour Bonfire.Common.SchemaModule
+  @impl true
   def context_module(),
     do: ValueFlows.Planning.Commitment.Commitments
 
+  @impl true
   def query_module(),
     do: ValueFlows.Planning.Commitment.Queries
 

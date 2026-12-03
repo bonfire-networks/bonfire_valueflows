@@ -114,9 +114,11 @@ defmodule ValueFlows.Knowledge.ResourceSpecification do
   end
 
   @behaviour Bonfire.Common.SchemaModule
+  @impl true
   def context_module,
     do: ValueFlows.Knowledge.ResourceSpecification.ResourceSpecifications
 
+  @impl true
   def query_module, do: ValueFlows.Knowledge.ResourceSpecification.Queries
 
   def follow_filters, do: [:default]

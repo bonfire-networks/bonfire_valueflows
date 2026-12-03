@@ -52,6 +52,7 @@ defmodule ValueFlows.ValueCalculation do
   end
 
   @behaviour Bonfire.Common.SchemaModule
+  @impl true
   def query_module, do: ValueFlows.ValueCalculation.Queries
 
   def follow_filters, do: [:default]

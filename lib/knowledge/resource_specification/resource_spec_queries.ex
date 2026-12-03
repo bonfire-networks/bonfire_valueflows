@@ -231,6 +231,9 @@ defmodule ValueFlows.Knowledge.ResourceSpecification.Queries do
     filter(q, limit: limit + 1)
   end
 
+  def filter(q, other_filter),
+    do: ValueFlows.Util.common_filters(q, other_filter)
+
   defp page(q, %{after: cursor, limit: limit}, desc: :followers) do
     filter(q, cursor: [followers: {:lte, cursor}], limit: limit + 2)
   end
@@ -240,7 +243,4 @@ defmodule ValueFlows.Knowledge.ResourceSpecification.Queries do
   end
 
   defp page(q, %{limit: limit}, _), do: filter(q, limit: limit + 1)
-
-  def filter(q, other_filter),
-    do: ValueFlows.Util.common_filters(q, other_filter)
 end

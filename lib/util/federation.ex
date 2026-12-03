@@ -236,8 +236,9 @@ defmodule ValueFlows.Util.Federation do
          ap_object,
          object_ap_id \\ nil
        ) do
-    if module_enabled?(Bonfire.Federate.ActivityPub.AdapterUtils, subject) and
-         module_enabled?(ActivityPub.Actor) do
+    adapter_utils = maybe_module(Bonfire.Federate.ActivityPub.AdapterUtils, subject)
+
+    if adapter_utils && module_enabled?(ActivityPub.Actor) do
       thing = repo().maybe_preload(thing, creator: [character: [:peered]])
 
       # |> repo().maybe_preload(:primary_accountable)
@@ -273,7 +274,7 @@ defmodule ValueFlows.Util.Federation do
                      :default_boundary_preset,
                      "public"
                    ) == "public",
-                   do: Bonfire.Federate.ActivityPub.AdapterUtils.public_uri()
+                   do: adapter_utils.public_uri()
                  ),
                  context,
                  URIs.canonical_url(e(thing, :creator, nil)),
@@ -632,9 +633,13 @@ defmodule ValueFlows.Util.Federation do
 
     with {:ok, created_object} <-
            already_processed ||
-             Bonfire.Federate.ActivityPub.Incoming.receive_object(
-               creator,
-               object_or_id
+             if(incoming = maybe_module(Bonfire.Federate.ActivityPub.Incoming),
+               do:
+                 incoming.receive_object(
+                   creator,
+                   object_or_id
+                 ),
+               else: {:error, :not_found}
              ) do
       if !already_processed && id do
         Process.put("uri_object:#{id}", created_object)

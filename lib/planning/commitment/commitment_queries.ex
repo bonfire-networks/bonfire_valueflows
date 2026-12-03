@@ -47,6 +47,9 @@ defmodule ValueFlows.Planning.Commitment.Queries do
   def join_to(q, :resource_quantity, jq),
     do: join(q, jq, [commitment: c], q in assoc(c, :resource_quantity), as: :resource_quantity)
 
+  def filter(q, :deleted, true),
+    do: where(q, [commitment: c], not is_nil(c.deleted_at))
+
   # filter
   def filter(q, filters) when is_list(filters),
     do: Enum.reduce(filters, q, &filter(&2, &1))
@@ -56,9 +59,6 @@ defmodule ValueFlows.Planning.Commitment.Queries do
 
   def filter(q, :deleted),
     do: where(q, [commitment: c], is_nil(c.deleted_at))
-
-  def filter(q, :deleted, true),
-    do: where(q, [commitment: c], not is_nil(c.deleted_at))
 
   def filter(q, :disabled),
     do: where(q, [commitment: c], is_nil(c.disabled_at))

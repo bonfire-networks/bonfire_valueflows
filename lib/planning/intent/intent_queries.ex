@@ -69,6 +69,10 @@ defmodule ValueFlows.Planning.Intent.Queries do
     join(q, jq, [intent: c], q in assoc(c, :available_quantity), as: :available_quantity)
   end
 
+  def filter(q, :deleted, true) do
+    where(q, [intent: c], not is_nil(c.deleted_at))
+  end
+
   ### filter/2
 
   ## by many
@@ -133,10 +137,6 @@ defmodule ValueFlows.Planning.Intent.Queries do
 
   def filter(q, :deleted) do
     where(q, [intent: c], is_nil(c.deleted_at))
-  end
-
-  def filter(q, :deleted, true) do
-    where(q, [intent: c], not is_nil(c.deleted_at))
   end
 
   def filter(q, :disabled) do

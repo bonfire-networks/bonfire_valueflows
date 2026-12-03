@@ -93,9 +93,11 @@ defmodule ValueFlows.Planning.Satisfaction do
     do: [:resource_quantity, :effort_quantity]
 
   @behaviour Bonfire.Common.SchemaModule
+  @impl true
   def context_module(),
     do: ValueFlows.Planning.Satisfaction.Satisfactions
 
+  @impl true
   def query_module(),
     do: ValueFlows.Planning.Satisfaction.Queries
 

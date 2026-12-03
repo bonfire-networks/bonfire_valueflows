@@ -36,6 +36,9 @@ defmodule ValueFlows.Planning.Satisfaction.Queries do
   def join_to(q, :resource_quantity, jq),
     do: join(q, jq, [satisfaction: s], q in assoc(s, :resource_quantity), as: :resource_quantity)
 
+  def filter(q, :deleted, true),
+    do: where(q, [satisfaction: s], not is_nil(s.deleted_at))
+
   # filter
   def filter(q, filters) when is_list(filters),
     do: Enum.reduce(filters, q, &filter(&2, &1))
@@ -45,9 +48,6 @@ defmodule ValueFlows.Planning.Satisfaction.Queries do
 
   def filter(q, :deleted),
     do: where(q, [satisfaction: s], is_nil(s.deleted_at))
-
-  def filter(q, :deleted, true),
-    do: where(q, [satisfaction: s], not is_nil(s.deleted_at))
 
   def filter(q, :disabled),
     do: where(q, [satisfaction: s], is_nil(s.disabled_at))

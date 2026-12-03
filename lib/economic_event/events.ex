@@ -644,9 +644,12 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
   end
 
   defp local_creator?(creator) do
-    creator
-    |> repo().maybe_preload(character: [:peered])
-    |> Bonfire.Federate.ActivityPub.AdapterUtils.is_local?()
+    creator = repo().maybe_preload(creator, character: [:peered])
+
+    # without federation everything is local
+    if adapter_utils = maybe_module(Bonfire.Federate.ActivityPub.AdapterUtils),
+      do: adapter_utils.is_local?(creator),
+      else: true
   end
 
   @doc """

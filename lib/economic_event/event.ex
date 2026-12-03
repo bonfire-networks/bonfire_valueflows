@@ -133,7 +133,9 @@ defmodule ValueFlows.EconomicEvent do
   end
 
   @behaviour Bonfire.Common.SchemaModule
+  @impl true
   def context_module, do: ValueFlows.EconomicEvent.EconomicEvents
+  @impl true
   def query_module, do: ValueFlows.EconomicEvent.Queries
 
   def follow_filters, do: [:default]

@@ -123,7 +123,9 @@ defmodule ValueFlows.Process do
   end
 
   @behaviour Bonfire.Common.SchemaModule
+  @impl true
   def context_module, do: ValueFlows.Process.Processes
+  @impl true
   def query_module, do: ValueFlows.Process.Queries
 
   def follow_filters, do: [:default]
