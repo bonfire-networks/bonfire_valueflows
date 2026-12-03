@@ -52,8 +52,12 @@ defmodule ValueFlows.Planning.Intent do
 
     belongs_to(:action, Action, type: :string)
 
-    has_many(:published_in, ProposedIntent)
-    many_to_many(:published_proposals, Proposal, join_through: ProposedIntent)
+    has_many(:published_in, ProposedIntent, foreign_key: :publishes_id)
+
+    many_to_many(:published_proposals, Proposal,
+      join_through: ProposedIntent,
+      join_keys: [publishes_id: :id, published_in_id: :id]
+    )
 
     belongs_to(:input_of, Process)
     belongs_to(:output_of, Process)

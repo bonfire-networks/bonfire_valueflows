@@ -47,10 +47,17 @@ defmodule ValueFlows.Proposal do
 
     belongs_to(:eligible_location, Bonfire.Geolocate.Geolocation)
 
-    has_many(:publishes, ProposedIntent)
-    many_to_many(:publishes_intents, Intent, join_through: ProposedIntent)
+    has_many(:publishes, ProposedIntent, foreign_key: :published_in_id)
 
-    many_to_many(:proposed_to, Needle.Pointer, join_through: ProposedTo)
+    many_to_many(:publishes_intents, Intent,
+      join_through: ProposedIntent,
+      join_keys: [published_in_id: :id, publishes_id: :id]
+    )
+
+    many_to_many(:proposed_to, Needle.Pointer,
+      join_through: ProposedTo,
+      join_keys: [proposed_id: :id, proposed_to_id: :id]
+    )
 
     timestamps(inserted_at: false)
   end

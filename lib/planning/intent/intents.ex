@@ -295,7 +295,7 @@ defmodule ValueFlows.Planning.Intent.Intents do
     # remove nested objects to avoid double-creations
     intent_attrs =
       object
-      |> Utils.maybe_to_map()
+      |> Bonfire.Common.Enums.maybe_to_map()
       |> pop_in([:data, "publishedIn"])
       |> elem(1)
 

@@ -756,9 +756,6 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
       end
     end
 
-    # fallback
-    def resolve_context_type(_, _), do: :person
-
     # def person_is_type_of(_), do: true
     # def organization_is_type_of(_), do: true
 
@@ -767,24 +764,24 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
     # def resolve_context_type(%CommonsPub.Communities.Community{}, _), do: :community
     # def resolve_context_type(%CommonsPub.Collections.Collection{}, _), do: :collection
     # def resolve_context_type(_, _), do: :agent
-    def resolve_context_type(%ValueFlows.Planning.Intent{}, _), do: :intent
-    def resolve_context_type(%ValueFlows.Process{}, _), do: :process
-    # TODO more
-    def resolve_context_type(%{__struct__: type}, _) do
-      u = ValueFlows.Util.user_schema()
-      o = ValueFlows.Util.org_schema()
-      # FIXME
-      case type do
-        u ->
-          :person
+    # TODO: disabled because Intent and Process are not members of the AccountingScope union; before re-enabling, add them to the union in the API schema
+    # def resolve_context_type(%ValueFlows.Planning.Intent{}, _), do: :intent
+    # def resolve_context_type(%ValueFlows.Process{}, _), do: :process
+    def resolve_context_type(scope, _) do
+      case Bonfire.Common.Types.object_type(scope, only_schemas: true) do
+        Bonfire.Classify.Category ->
+          :category
 
-        o ->
-          :organization
+        Bonfire.Tag.Hashtag ->
+          :tag
+
+        # a user is a Person, or an Organization when it has a shared user
+        _ ->
+          scope
+          |> ValueFlows.Agent.Agents.add_type()
+          |> Map.get(:agent_type)
       end
     end
-
-    # fallback
-    def resolve_context_type(_, _), do: :organization
 
     def production_flow_item_resolve_type(%ValueFlows.EconomicEvent{}, _),
       do: :economic_event

@@ -29,6 +29,17 @@ defmodule ValueFlows.Proposal.ProposedToGraphQLTest do
     end
   end
 
+  describe "proposed to associations" do
+    test "a proposed to item preloads the agent it was proposed to" do
+      agent = fake_agent!()
+      proposed_to = fake_proposed_to!(agent, fake_proposal!(fake_agent!()))
+
+      proposed_to = Bonfire.Common.Config.repo().preload(proposed_to, :proposed_to)
+
+      assert proposed_to.proposed_to.id == agent.id
+    end
+  end
+
   describe "delete_proposed_to" do
     test "deletes an existing proposed to item" do
       user = fake_agent!()

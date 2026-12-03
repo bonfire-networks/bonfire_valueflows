@@ -132,6 +132,58 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
       assert intent = grumble_post_key(q, conn, :intent, %{id: intent.id})
       assert hd(intent["inScopeOf"])["__typename"] == "Person"
     end
+
+    test "returns a group scope as a Category" do
+      user = fake_agent!()
+      group = Bonfire.Classify.Simulate.fake_group!(user)
+      %{id: intent_id} = fake_intent!(user, %{in_scope_of: [group.id]})
+
+      q = intent_query(fields: [in_scope_of: [:__typename]])
+      conn = user_conn(user)
+      assert intent = grumble_post_key(q, conn, :intent, %{id: intent_id})
+      assert hd(intent["inScopeOf"])["__typename"] == "Category"
+
+      # a guest, who can read the intent but not see the group, gets no group scope
+      assert {:ok, %{data: %{"intent" => %{"inScopeOf" => guest_scope}}}} =
+               Absinthe.run(
+                 "query($id: ID!) { intent(id: $id) { inScopeOf { __typename } } }",
+                 @schema,
+                 variables: %{"id" => intent_id},
+                 context: %{}
+               )
+
+      assert guest_scope in [nil, []]
+    end
+
+    test "returns an organisation scope as an Organization" do
+      user = fake_agent!()
+
+      org =
+        Bonfire.Me.Fake.fake_user!(Bonfire.Me.Fake.fake_account!(), %{},
+          shared_user_label: "Some org",
+          current_user: user
+        )
+
+      intent = fake_intent!(user, %{in_scope_of: [org.id]})
+
+      q = intent_query(fields: [in_scope_of: [:__typename]])
+      conn = user_conn(user)
+      assert intent = grumble_post_key(q, conn, :intent, %{id: intent.id})
+      assert hd(intent["inScopeOf"])["__typename"] == "Organization"
+    end
+  end
+
+  describe "spatial thing inScopeOf" do
+    test "returns the group the signed-in viewer can see as its scope" do
+      user = fake_agent!()
+      group = Bonfire.Classify.Simulate.fake_group!(user)
+      geo = fake_geolocation!(user, group)
+
+      q = Bonfire.Geolocate.Test.Faking.geolocation_query(fields: [in_scope_of: [:__typename]])
+      conn = user_conn(user)
+      assert resp = grumble_post_key(q, conn, :spatial_thing, %{id: geo.id})
+      assert resp["inScopeOf"]["__typename"] == "Category"
+    end
   end
 
   describe "intents" do

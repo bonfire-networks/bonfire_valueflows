@@ -218,7 +218,8 @@ defmodule ValueFlows.Proposal.Proposals do
     )
 
     # remove nested objects to avoid double-creations
-    proposal_attrs = object |> Utils.maybe_to_map() |> pop_in([:data, "publishes"]) |> elem(1)
+    proposal_attrs =
+      object |> Bonfire.Common.Enums.maybe_to_map() |> pop_in([:data, "publishes"]) |> elem(1)
 
     with {:ok, proposal} <-
            ValueFlows.Util.Federation.ap_receive_activity(

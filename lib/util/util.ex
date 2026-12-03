@@ -47,6 +47,19 @@ defmodule ValueFlows.Util do
 
   def publish(creator, verb, thing, opts \\ [])
 
+  def publish(nil, _verb, thing, opts) do
+    warn("VF - No creator for object so we can't publish it")
+
+    # make visible
+    prepare_opts_and_maybe_set_boundaries(
+      creator_or_provider(thing),
+      thing,
+      opts
+    )
+
+    {:ok, nil}
+  end
+
   def publish(creator, verb, thing, opts) do
     # creator = as_subject(creator)
     # this sets permissions & returns recipients in opts to be used for publishing
@@ -73,19 +86,6 @@ defmodule ValueFlows.Util do
 
       {:ok, nil}
     end
-  end
-
-  def publish(_creator, verb, thing, opts) do
-    warn("VF - No creator for object so we can't publish it")
-
-    # make visible
-    prepare_opts_and_maybe_set_boundaries(
-      creator_or_provider(thing),
-      thing,
-      opts
-    )
-
-    {:ok, nil}
   end
 
   def prepare_opts_and_maybe_set_boundaries(creator, thing, opts \\ []) do

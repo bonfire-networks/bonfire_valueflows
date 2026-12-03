@@ -620,8 +620,8 @@ defmodule ValueFlows.Util.Federation do
 
     already_processed =
       if id do
-        case ProcessTree.get("uri_object:#{id}", false) do
-          false ->
+        case ProcessTree.get("uri_object:#{id}") do
+          nil ->
             nil
 
           nested_object ->

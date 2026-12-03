@@ -95,6 +95,34 @@ defmodule ValueFlows.Planning.Intent.IntentsTest do
     end
   end
 
+  describe "publish" do
+    defp feed_publishes_count(intent) do
+      import Ecto.Query
+
+      from(f in Bonfire.Data.Social.FeedPublish,
+        join: a in Bonfire.Data.Social.Activity,
+        on: a.id == f.id,
+        where: a.object_id == ^intent.id
+      )
+      |> Bonfire.Common.Config.repo().aggregate(:count)
+    end
+
+    test "a creator publishes to feeds, a missing creator publishes nothing" do
+      user = fake_agent!()
+      intent = fake_intent!(user)
+      published = feed_publishes_count(intent)
+
+      # a different subject, as publishing again by the same subject reuses its activity
+      assert {:ok, %{id: _}} = ValueFlows.Util.publish(fake_agent!(), :update, intent)
+      assert feed_publishes_count(intent) > published
+
+      published = feed_publishes_count(intent)
+
+      assert {:ok, nil} = ValueFlows.Util.publish(nil, :update, intent)
+      assert feed_publishes_count(intent) == published
+    end
+  end
+
   describe "update" do
     test "updates an existing intent" do
       user = fake_agent!()

@@ -99,6 +99,32 @@ defmodule Valueflows.Agent.Person.GraphQLTest do
     end
   end
 
+  describe "agent" do
+    test "a user is a Person and a user with a shared user is an Organization" do
+      user = fake_agent!()
+
+      org =
+        Bonfire.Me.Fake.fake_user!(Bonfire.Me.Fake.fake_account!(), %{},
+          shared_user_label: "Some org",
+          current_user: user
+        )
+
+      query = "query($id: ID!) { agent(id: $id) { __typename name } }"
+
+      assert {:ok, %{data: %{"agent" => %{"__typename" => "Person"}}}} =
+               Absinthe.run(query, @schema,
+                 variables: %{"id" => user.id},
+                 context: %{current_user: user}
+               )
+
+      assert {:ok, %{data: %{"agent" => %{"__typename" => "Organization"}}}} =
+               Absinthe.run(query, @schema,
+                 variables: %{"id" => org.id},
+                 context: %{current_user: user}
+               )
+    end
+  end
+
   describe "persons" do
     # TODO: the `canonicalUrl` edge (`Bonfire.API.GraphQL.CommonResolver.canonical_url_edge/3`) needs each listed user's `character.peered`, which `Bonfire.Me.Users.list/1` does not load; re-enable with the GraphQL API work
     @tag :skip

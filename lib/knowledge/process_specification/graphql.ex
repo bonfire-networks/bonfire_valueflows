@@ -19,17 +19,18 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
 
     ## resolvers
 
-    def simulate(%{id: _id}, _) do
-      {:ok, ValueFlows.Simulate.process_specification() / 0}
-    end
-
-    def simulate(_, _) do
-      {:ok,
-       Bonfire.Common.Simulation.some(
-         1..5,
-         &ValueFlows.Simulate.process_specification/0
-       )}
-    end
+    # TODO: disabled because no schema field uses these simulate resolvers; before re-enabling, wire a schema field to them and make the first one return `{:ok, ValueFlows.Simulate.process_specification()}` instead of dividing by 0
+    # def simulate(%{id: _id}, _) do
+    #   {:ok, ValueFlows.Simulate.process_specification() / 0}
+    # end
+    #
+    # def simulate(_, _) do
+    #   {:ok,
+    #    Bonfire.Common.Simulation.some(
+    #      1..5,
+    #      &ValueFlows.Simulate.process_specification/0
+    #    )}
+    # end
 
     def process_spec(%{id: id}, info) do
       ResolveField.run(%ResolveField{

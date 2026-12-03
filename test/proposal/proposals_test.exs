@@ -179,6 +179,39 @@ defmodule ValueFlows.Proposal.ProposalsTest do
     end
   end
 
+  describe "proposed intent associations" do
+    test "a proposal preloads its proposed intents and intents, and an intent its proposals" do
+      user = fake_agent!()
+      proposal = fake_proposal!(user)
+      intent = fake_intent!(user)
+      proposed_intent = fake_proposed_intent!(proposal, intent)
+
+      proposal = repo().preload(proposal, [:publishes, :publishes_intents])
+      assert [%{id: proposed_intent_id}] = proposal.publishes
+      assert proposed_intent_id == proposed_intent.id
+      assert [%{id: intent_id}] = proposal.publishes_intents
+      assert intent_id == intent.id
+
+      intent = repo().preload(intent, [:published_in, :published_proposals])
+      assert [%{id: ^proposed_intent_id}] = intent.published_in
+      assert [%{id: proposal_id}] = intent.published_proposals
+      assert proposal_id == proposal.id
+    end
+  end
+
+  describe "proposed to association" do
+    test "a proposal preloads the agents it was proposed to" do
+      agent = fake_agent!()
+      proposal = fake_proposal!(fake_agent!())
+      fake_proposed_to!(agent, proposal)
+
+      proposal = repo().preload(proposal, :proposed_to)
+
+      assert [%{id: agent_id}] = proposal.proposed_to
+      assert agent_id == agent.id
+    end
+  end
+
   describe "one_proposed_to" do
     test "fetches an existing item" do
       user = fake_agent!()

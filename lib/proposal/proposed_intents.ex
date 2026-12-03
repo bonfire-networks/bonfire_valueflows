@@ -41,6 +41,7 @@ defmodule ValueFlows.Proposal.ProposedIntents do
     end
   end
 
+  # TODO: also accept the attrs of an incoming federated ProposedIntent, which carry `created:`/`creator:` instead of `published_in:`/`publishes:`
   def create(_creator, %{published_in: proposal, publishes: intent} = attrs) do
     propose_intent(proposal, intent, attrs)
   end
