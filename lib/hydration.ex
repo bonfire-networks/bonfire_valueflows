@@ -10,8 +10,7 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
         scope_edge: 3,
         current_location_edge: 3,
         at_location_edge: 3,
-        tags_edges: 3,
-        maybe_upload: 3
+        tags_edges: 3
       ]
 
     alias Bonfire.API.GraphQL.CommonResolver
@@ -745,10 +744,10 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
       o = ValueFlows.Util.org_schema()
 
       case type do
-        u ->
+        ^u ->
           :person
 
-        o ->
+        ^o ->
           :organization
 
         _ ->

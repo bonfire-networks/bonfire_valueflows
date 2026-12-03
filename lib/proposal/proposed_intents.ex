@@ -4,17 +4,12 @@ defmodule ValueFlows.Proposal.ProposedIntents do
 
   import Bonfire.Common.Config, only: [repo: 0]
   # alias Bonfire.API.GraphQL
-  alias Bonfire.API.GraphQL.Fields
-  alias Bonfire.API.GraphQL.Page
 
   alias ValueFlows.Proposal
   alias ValueFlows.Proposal
 
-  alias ValueFlows.Proposal.ProposedTo
-  alias ValueFlows.Proposal.ProposedToQueries
   alias ValueFlows.Proposal.ProposedIntentQueries
   alias ValueFlows.Proposal.ProposedIntent
-  alias ValueFlows.Proposal.Queries
 
   alias ValueFlows.Planning.Intent
 

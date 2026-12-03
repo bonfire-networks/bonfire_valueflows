@@ -66,9 +66,11 @@ defmodule ValueFlows.ValueCalculation.ValueCalculations do
         Map.get(event, :to_resource_inventoried_as_id)
       )
 
+    observations = Bonfire.Common.Extend.maybe_module(Observations)
+
     observation =
-      if resource_id do
-        case Observations.one([
+      if resource_id && observations do
+        case observations.one([
                :default,
                preload: :all,
                has_feature_of_interest: resource_id,

@@ -8,7 +8,6 @@ defmodule ValueFlows.Proposal.Queries do
   import Bonfire.Boundaries.Queries, only: [boundarise: 3]
   import Ecto.Query
   import Geo.PostGIS
-  import Untangle
 
   def query(Proposal) do
     from(c in Proposal, as: :proposal)

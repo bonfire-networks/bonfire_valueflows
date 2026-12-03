@@ -77,8 +77,8 @@ defmodule ValueFlows.Simulate do
     if Bonfire.Common.Extend.module_enabled?(Bonfire.Me.Fake) do
       Bonfire.Me.Fake.fake_user!(overrides)
     else
-      if Bonfire.Common.Extend.module_enabled?(CommonsPub.Utils.Simulate),
-        do: CommonsPub.Utils.Simulate.fake_user!(overrides)
+      if simulate = Bonfire.Common.Extend.maybe_module(CommonsPub.Utils.Simulate),
+        do: simulate.fake_user!(overrides)
     end
   end
 

@@ -10,13 +10,7 @@ defmodule ValueFlows.Proposal.Proposals do
   alias ValueFlows.Proposal
   alias ValueFlows.Proposal
 
-  alias ValueFlows.Proposal.ProposedTo
-  alias ValueFlows.Proposal.ProposedToQueries
-  alias ValueFlows.Proposal.ProposedIntentQueries
-  alias ValueFlows.Proposal.ProposedIntent
   alias ValueFlows.Proposal.Queries
-
-  alias ValueFlows.Planning.Intent
 
   @behaviour Bonfire.Federate.ActivityPub.FederationModules
   def federation_module, do: ["ValueFlows:Proposal", "Proposal"]
@@ -132,8 +126,7 @@ defmodule ValueFlows.Proposal.Proposals do
     repo().transact_with(fn ->
       with {:ok, proposal} <-
              repo().insert(Proposal.create_changeset(creator, attrs)),
-           act_attrs = %{verb: "created", is_local: true},
-           {:ok, activity} <-
+           {:ok, _activity} <-
              ValueFlows.Util.publish(creator, :propose, proposal, attrs: attrs) do
         indexing_object_format(proposal) |> ValueFlows.Util.index_for_search(creator)
         {:ok, preload_all(proposal)}

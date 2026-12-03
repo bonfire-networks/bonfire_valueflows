@@ -10,8 +10,6 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled and
 
     alias Bonfire.API.GraphQL.ResolveField
 
-    alias ValueFlows.Proposal.Proposals
-
     # alias ValueFlows.Proposal.ProposedIntent
 
     def proposed_intent(%{id: id}, info) do

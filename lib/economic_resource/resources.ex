@@ -14,7 +14,6 @@ defmodule ValueFlows.EconomicResource.EconomicResources do
 
   alias ValueFlows.EconomicResource
   alias ValueFlows.EconomicResource.Queries
-  alias ValueFlows.EconomicEvent.EconomicEvents
 
   @search_type "ValueFlows.EconomicResource"
 

@@ -5,8 +5,6 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
     alias Bonfire.API.GraphQL
     use Bonfire.Common.Utils
 
-    import Untangle
-
     def fetch_provider_edge(%{provider_id: id}, _, info) when not is_nil(id) do
       {:ok, ValueFlows.Agent.Agents.agent(id, GraphQL.current_user(info))}
     end

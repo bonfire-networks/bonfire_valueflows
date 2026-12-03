@@ -5,9 +5,7 @@ defmodule ValueFlows.Planning.Satisfaction do
     table_id: "1AT1SFACT10N4F8994AD427E7B"
 
   alias Ecto.Changeset
-  alias ValueFlows.EconomicEvent
   alias ValueFlows.Planning.Intent
-  alias ValueFlows.Planning.Commitment
 
   alias Bonfire.Quantify.Measure
   alias Needle.Pointer

@@ -5,10 +5,8 @@ defmodule ValueFlows.Planning.Intent.Queries do
 
   import Bonfire.Common.Repo.Utils, only: [match_admin: 0]
   import Bonfire.Boundaries.Queries, only: [boundarise: 3]
-  alias Bonfire.Common.Utils
   import Ecto.Query
   import Geo.PostGIS
-  import Untangle
 
   def query(schema \\ Intent)
 

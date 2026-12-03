@@ -5,8 +5,8 @@ defmodule ValueFlows.Agent.Organizations do
   import Bonfire.Common.Config, only: [repo: 0]
 
   def organizations(signed_in_user) do
-    if Bonfire.Common.Extend.module_enabled?(Organisation.Organisations) do
-      with {:ok, orgs} = Organisation.Organisations.many([:default, user: signed_in_user]) do
+    if organisations = Bonfire.Common.Extend.maybe_module(Organisation.Organisations) do
+      with {:ok, orgs} = organisations.many([:default, user: signed_in_user]) do
         format(orgs)
       end
     else
@@ -34,9 +34,9 @@ defmodule ValueFlows.Agent.Organizations do
   end
 
   def organization(id, current_user) do
-    if Bonfire.Common.Extend.module_enabled?(Organisation.Organisations) do
+    if organisations = Bonfire.Common.Extend.maybe_module(Organisation.Organisations) do
       with {:ok, org} =
-             Organisation.Organisations.one([
+             organisations.one([
                :default,
                id: id,
                user: current_user

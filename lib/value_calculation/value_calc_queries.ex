@@ -2,10 +2,8 @@
 defmodule ValueFlows.ValueCalculation.Queries do
   import Bonfire.Common.Repo.Utils, only: [match_admin: 0]
   import Ecto.Query
-  import Untangle
 
   alias ValueFlows.ValueCalculation
-  alias ValueFlows.EconomicEvent
 
   def query(ValueCalculation) do
     from(vc in ValueCalculation, as: :value_calculation)

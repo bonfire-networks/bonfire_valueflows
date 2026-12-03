@@ -2,7 +2,6 @@ defmodule ValueFlows.Planning.Satisfaction.Queries do
   import Bonfire.Common.Repo.Utils, only: [match_admin: 0]
   import Bonfire.Boundaries.Queries, only: [boundarise: 3]
   import Ecto.Query
-  import Untangle
 
   alias ValueFlows.Planning.Satisfaction
 

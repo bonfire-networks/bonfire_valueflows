@@ -16,7 +16,6 @@ defmodule ValueFlows.EconomicResource do
 
   alias ValueFlows.EconomicResource
   alias Bonfire.Common
-  alias Common.Types
 
   # @type t :: %__MODULE__{}
 

@@ -4,10 +4,7 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
     # default to 100 km radius
     @radius_default_distance 100_000
 
-    import Untangle
-
     import Bonfire.Common.Config, only: [repo: 0]
-    alias ValueFlows.Util
 
     alias Bonfire.API.GraphQL
 
@@ -396,7 +393,7 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
       {:ok, nil}
     end
 
-    def fetch_unit_of_effort_edge(%{unit_of_effort_id: id} = thing, _, info)
+    def fetch_unit_of_effort_edge(%{unit_of_effort_id: id} = thing, _, _info)
         when is_binary(id) do
       thing = repo().preload(thing, :unit_of_effort)
       {:ok, Map.get(thing, :unit_of_effort)}

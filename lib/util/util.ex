@@ -165,7 +165,7 @@ defmodule ValueFlows.Util do
     publish(creator_or_provider(thing), verb, thing, editing: true)
   end
 
-  def publish(%{creator_id: creator_id}, verb) do
+  def publish(%{creator_id: _creator_id}, verb) do
     warn("Could not publish (#{verb})")
     {:ok, nil}
   end
@@ -347,7 +347,7 @@ defmodule ValueFlows.Util do
     Ecto.Changeset.put_assoc(c, field_name, measure)
   end
 
-  defp put_measure(c, field_name, measure) do
+  defp put_measure(c, field_name, _measure) do
     Ecto.Changeset.cast_assoc(c, field_name, with: &Bonfire.Quantify.Measure.validate_changeset/2)
   end
 

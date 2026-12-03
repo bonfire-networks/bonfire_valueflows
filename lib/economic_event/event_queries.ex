@@ -7,7 +7,6 @@ defmodule ValueFlows.EconomicEvent.Queries do
   import Bonfire.Common.Repo.Utils, only: [match_admin: 0]
   import Ecto.Query
   import Geo.PostGIS
-  import Untangle
 
   def query(EconomicEvent) do
     from(c in EconomicEvent, as: :event)

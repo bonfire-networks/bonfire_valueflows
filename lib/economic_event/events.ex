@@ -8,14 +8,12 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
   alias Bonfire.API.GraphQL.Fields
   alias Bonfire.API.GraphQL.Page
 
-  alias ValueFlows.Knowledge.Resource
   alias ValueFlows.EconomicEvent
   alias ValueFlows.EconomicResource.EconomicResources
   alias ValueFlows.Knowledge.ResourceSpecification.ResourceSpecifications
   alias ValueFlows.EconomicEvent.Queries
   alias ValueFlows.EconomicEvent.EventSideEffects
 
-  alias ValueFlows.Process.Processes
   alias ValueFlows.ValueCalculation.ValueCalculations
 
   import Bonfire.Fail
@@ -304,7 +302,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
          creator,
          %{
            resource_inventoried_as: from_existing_resource,
-           to_resource_inventoried_as: to_existing_resource
+           to_resource_inventoried_as: _to_existing_resource
          } = event_attrs,
          _
        )
@@ -624,7 +622,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
     with event = preload_all(event),
          {:ok, event} <- maybe_apply_to_resources(event, creator),
          {:ok, event} <- ValueFlows.Util.try_tag_thing(creator, event, attrs),
-         {:ok, activity} <-
+         {:ok, _activity} <-
            ValueFlows.Util.publish(creator, event.action_id, event, attrs: attrs) do
       indexing_object_format(event) |> ValueFlows.Util.index_for_search(creator)
       {:ok, event}

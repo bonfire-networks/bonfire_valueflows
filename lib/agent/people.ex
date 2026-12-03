@@ -9,8 +9,8 @@ defmodule ValueFlows.Agent.People do
       Bonfire.Me.Users.list(signed_in_user) |> format()
       # Bonfire.Me.Users.list(ValueFlows.Util.as_subject(signed_in_user)) |> format()
     else
-      if Bonfire.Common.Extend.module_enabled?(CommonsPub.Users) do
-        {:ok, users} = CommonsPub.Users.many([:default, user: signed_in_user])
+      if commons_users = Bonfire.Common.Extend.maybe_module(CommonsPub.Users) do
+        {:ok, users} = commons_users.many([:default, user: signed_in_user])
         format(users)
       else
         error("people feature not implemented")
@@ -43,9 +43,9 @@ defmodule ValueFlows.Agent.People do
           nil
       end
     else
-      if Bonfire.Common.Extend.module_enabled?(CommonsPub.Users) do
+      if commons_users = Bonfire.Common.Extend.maybe_module(CommonsPub.Users) do
         with {:ok, person} <-
-               CommonsPub.Users.one([
+               commons_users.one([
                  :default,
                  :geolocation,
                  id: id,

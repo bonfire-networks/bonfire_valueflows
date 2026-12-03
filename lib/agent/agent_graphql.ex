@@ -3,8 +3,6 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
   defmodule ValueFlows.Agent.GraphQL do
     alias Bonfire.API.GraphQL
 
-    import Untangle
-
     # use Absinthe.Schema.Notation
     # import_sdl path: "lib/value_flows/graphql/schemas/agent.gql"
 
@@ -21,9 +19,10 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
     # with pagination
     def people(page_opts, info) do
       people_pages =
-        if Bonfire.Common.Extend.module_enabled?(CommonsPub.Web.GraphQL.UsersResolver) do
+        if users_resolver =
+             Bonfire.Common.Extend.maybe_module(CommonsPub.Web.GraphQL.UsersResolver) do
           with {:ok, users_pages} <-
-                 CommonsPub.Web.GraphQL.UsersResolver.users(page_opts, info) do
+                 users_resolver.users(page_opts, info) do
             people =
               Enum.map(
                 users_pages.edges,
@@ -67,9 +66,9 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
     # with pagination
     def organizations(page_opts, info) do
       orgz_pages =
-        if Bonfire.Common.Extend.module_enabled?(Organisation.GraphQL.Resolver) do
+        if org_resolver = Bonfire.Common.Extend.maybe_module(Organisation.GraphQL.Resolver) do
           with {:ok, pages} <-
-                 Organisation.GraphQL.Resolver.organisations(page_opts, info) do
+                 org_resolver.organisations(page_opts, info) do
             orgz =
               Enum.map(
                 pages.edges,

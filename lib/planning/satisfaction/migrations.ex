@@ -7,7 +7,6 @@ defmodule ValueFlows.Planning.Satisfaction.Migrations do
   # alias ValueFlows.Planning.Intent
   alias ValueFlows.Planning.Satisfaction
 
-  alias ValueFlows.EconomicEvent
   alias Bonfire.Quantify.Measure
 
   def up() do

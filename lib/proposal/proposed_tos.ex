@@ -4,19 +4,12 @@ defmodule ValueFlows.Proposal.ProposedTos do
 
   import Bonfire.Common.Config, only: [repo: 0]
   # alias Bonfire.API.GraphQL
-  alias Bonfire.API.GraphQL.Fields
-  alias Bonfire.API.GraphQL.Page
 
   alias ValueFlows.Proposal
   alias ValueFlows.Proposal
 
   alias ValueFlows.Proposal.ProposedTo
   alias ValueFlows.Proposal.ProposedToQueries
-  alias ValueFlows.Proposal.ProposedIntentQueries
-  alias ValueFlows.Proposal.ProposedIntent
-  alias ValueFlows.Proposal.Queries
-
-  alias ValueFlows.Planning.Intent
 
   @behaviour Bonfire.Federate.ActivityPub.FederationModules
   def federation_module, do: ["ValueFlows:ProposedTo", "ProposedTo"]
@@ -52,7 +45,7 @@ defmodule ValueFlows.Proposal.ProposedTos do
     )
   end
 
-  def ap_receive_activity(creator, activity, object) do
+  def ap_receive_activity(_creator, _activity, object) do
     IO.inspect(object, label: "ap_receive_activity - handle ProposedTo")
     # TODO
     # ValueFlows.Util.Federation.ap_receive_activity(creator, activity, object, &create/2)

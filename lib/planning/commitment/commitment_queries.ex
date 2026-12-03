@@ -6,7 +6,6 @@ defmodule ValueFlows.Planning.Commitment.Queries do
   import Bonfire.Boundaries.Queries, only: [boundarise: 3]
   import Ecto.Query
   import Geo.PostGIS
-  import Untangle
 
   def query(Commitment),
     do: from(c in Commitment, as: :commitment)

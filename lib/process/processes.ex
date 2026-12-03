@@ -11,7 +11,6 @@ defmodule ValueFlows.Process.Processes do
 
   alias ValueFlows.Process
   alias ValueFlows.Process.Queries
-  alias ValueFlows.EconomicEvent.EconomicEvents
   alias ValueFlows.Planning.Intent.Intents
 
   @behaviour Bonfire.Federate.ActivityPub.FederationModules
@@ -159,7 +158,7 @@ defmodule ValueFlows.Process.Processes do
            process <- preload_all(process),
            {:ok, process} <-
              ValueFlows.Util.try_tag_thing(creator, process, attrs),
-           {:ok, activity} <- ValueFlows.Util.publish(creator, :create, process, attrs: inputs) do
+           {:ok, _activity} <- ValueFlows.Util.publish(creator, :create, process, attrs: inputs) do
         # add my own to favourites by default
         Utils.maybe_apply(Bonfire.Social.Likes, :like, [creator, process])
 

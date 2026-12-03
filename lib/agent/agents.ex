@@ -88,13 +88,13 @@ defmodule ValueFlows.Agent.Agents do
       %{shared_user: %{id: _}} ->
         Map.put(a, :agent_type, :organization)
 
-      %{__struct__: user_type} ->
+      %{__struct__: ^user_type} ->
         Map.put(a, :agent_type, :person)
 
-      %{__typename: user_type} ->
+      %{__typename: ^user_type} ->
         Map.put(a, :agent_type, :person)
 
-      %{__struct__: org_type} ->
+      %{__struct__: ^org_type} ->
         Map.put(a, :agent_type, :organization)
 
       _ ->

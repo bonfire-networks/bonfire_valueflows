@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
   defmodule ValueFlows.Process.GraphQL do
-    import Untangle
-
     import Bonfire.Common.Config, only: [repo: 0]
     # TODO: don't use this
     use Bonfire.Common.Utils
@@ -175,7 +173,7 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
       Processes.intended_inputs(process, action_id: action_id)
     end
 
-    def intended_inputs(process, %{}, info) do
+    def intended_inputs(process, %{}, _info) do
       Processes.intended_inputs(process)
     end
 
@@ -188,7 +186,7 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
       Processes.intended_outputs(process, action_id: action_id)
     end
 
-    def intended_outputs(process, %{} = params, info) do
+    def intended_outputs(process, %{} = _params, _info) do
       Processes.intended_outputs(process)
     end
 

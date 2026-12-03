@@ -104,12 +104,12 @@ defmodule ValueFlows.Util.Federation do
       )
 
   def ap_publish_activity(
-        subject,
+        _subject,
         activity_type,
         schema_type,
-        %{id: id} = thing,
-        query_depth,
-        extra_field_filters
+        %{id: id},
+        _query_depth,
+        _extra_field_filters
       )
       when is_binary(id) do
     # TODO: outgoing federation of ValueFlows objects is disabled until it is refactored: it passes agent maps where core expects structs, and edits go through the incoming fallback. It stops before preparing the object too: core calls this from inside the caller's transaction (eg. `EconomicEvents.create_event`), where `fetch_api_object`'s GraphQL query batches in another process that waits for the connection the transaction holds, and times out
@@ -251,7 +251,7 @@ defmodule ValueFlows.Util.Federation do
              subject || maybe_id(thing, :creator) ||
                maybe_id(thing, :primary_accountable) ||
                maybe_id(thing, :provider),
-           actor <- ActivityPub.Actor.get_cached!(pointer: uid(subject)),
+           actor <- ActivityPub.Actor.get_cached!(pointer: uid(author)),
            object_ap_id <- object_ap_id || URIs.canonical_url(thing),
            ap_object <-
              Map.merge(ap_object, %{
@@ -408,7 +408,7 @@ defmodule ValueFlows.Util.Federation do
 
   defp to_AP_deep_remap(map, parent_key \\ nil)
 
-  defp to_AP_deep_remap(map = %{}, parent_key) when not is_struct(map) do
+  defp to_AP_deep_remap(map = %{}, _parent_key) when not is_struct(map) do
     map
     |> Enum.reject(fn {_, v} -> empty?(v) end)
     # FIXME: this shouldn't be necessary if ap_graphql_fields_filter correctly filters them all from the query

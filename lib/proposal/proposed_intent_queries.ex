@@ -1,6 +1,5 @@
 defmodule ValueFlows.Proposal.ProposedIntentQueries do
   import Ecto.Query
-  import Untangle
 
   alias ValueFlows.Proposal.ProposedIntent
 
