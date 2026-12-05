@@ -66,7 +66,7 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
 
     # TODO: pagination on filtered queries
 
-    defp intents_filter(page_opts, filters_acc, current_user \\ nil)
+    # defp intents_filter(page_opts, filters_acc, current_user)
 
     defp intents_filter(%{agent: id} = page_opts, filters_acc, current_user) do
       intents_filter_next(

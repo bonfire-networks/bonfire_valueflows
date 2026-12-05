@@ -132,6 +132,17 @@ defmodule ValueFlows.ValueCalculation.ValueCalculationsTest do
     end
   end
 
+  describe "associations" do
+    test "action and value_action associations point at an existing module" do
+      for assoc <- [:action, :value_action] do
+        related = ValueFlows.ValueCalculation.__schema__(:association, assoc).related
+
+        assert Code.ensure_loaded?(related),
+               "#{assoc} relates to missing module #{inspect(related)}"
+      end
+    end
+  end
+
   describe "update" do
     test "an existing value calculation" do
       calc = fake_value_calculation!(fake_agent!())

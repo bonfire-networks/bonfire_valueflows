@@ -1,6 +1,7 @@
 defmodule ValueFlows.Util.Federation do
   use Bonfire.Common.Utils
-  alias Bonfire.Common.URIs
+  # TODO: only the commented-out `ap_prepare_activity` used this alias
+  # alias Bonfire.Common.URIs
   import Bonfire.Common.Config, only: [repo: 0]
   import Untangle
   import ActivityPub.Config, only: [is_in: 2]
@@ -140,63 +141,64 @@ defmodule ValueFlows.Util.Federation do
     # end
   end
 
-  defp ap_do(activity_type, activity_params)
-       when activity_type in ["update", "edit", "schedule", "assign", "label"] do
-    info(
-      activity_params,
-      "VF - ap_publish_activity - update"
-    )
-
-    with {:ok, activity} <- ActivityPub.update(activity_params) do
-      # |> ActivityPub.Federator.Transformer.prepare_outgoing
-
-      {:ok, activity}
-    else
-      e -> error(e, "Could not update VF object for federation")
-    end
-  end
-
-  defp ap_do(activity_type, activity_params) when activity_type in ["create", "define"] do
-    info(
-      activity_params,
-      "VF - ap_publish_activity - create"
-    )
-
-    with {:ok, activity} <- ActivityPub.create(activity_params) do
-      # |> ActivityPub.Federator.Transformer.prepare_outgoing
-
-      debug(nested_structs_to_json(activity.data), "final JSON data")
-      # IO.puts(nested_structs_to_json(activity.object.data))
-
-      # if is_map_key(thing, :canonical_url) do
-      #   Ecto.Changeset.change(thing, %{canonical_url: activity_object_id(activity)})
-      #   |> repo().update()
-      # end
-
-      {:ok, activity}
-    else
-      e -> error(e, "Could not create VF object for federation")
-    end
-  end
-
-  defp ap_do(
-         activity_type,
-         activity_params
-       )
-       when is_atom(activity_type) do
-    ap_do(Atom.to_string(activity_type || :create), activity_params)
-  end
-
-  defp ap_do(
-         activity_type,
-         activity_params
-       ) do
-    warn(
-      "ValueFlows.Federation - activities of type #{activity_type} are not yet supported, will simply 'create' instead"
-    )
-
-    ap_do("create", activity_params)
-  end
+  # TODO: unused, its only caller is the commented-out `ap_do` line in `ap_publish_activity` (outgoing federation of ValueFlows objects is disabled until it is refactored)
+  # defp ap_do(activity_type, activity_params)
+  #      when activity_type in ["update", "edit", "schedule", "assign", "label"] do
+  #   info(
+  #     activity_params,
+  #     "VF - ap_publish_activity - update"
+  #   )
+  #
+  #   with {:ok, activity} <- ActivityPub.update(activity_params) do
+  #     # |> ActivityPub.Federator.Transformer.prepare_outgoing
+  #
+  #     {:ok, activity}
+  #   else
+  #     e -> error(e, "Could not update VF object for federation")
+  #   end
+  # end
+  #
+  # defp ap_do(activity_type, activity_params) when activity_type in ["create", "define"] do
+  #   info(
+  #     activity_params,
+  #     "VF - ap_publish_activity - create"
+  #   )
+  #
+  #   with {:ok, activity} <- ActivityPub.create(activity_params) do
+  #     # |> ActivityPub.Federator.Transformer.prepare_outgoing
+  #
+  #     debug(nested_structs_to_json(activity.data), "final JSON data")
+  #     # IO.puts(nested_structs_to_json(activity.object.data))
+  #
+  #     # if is_map_key(thing, :canonical_url) do
+  #     #   Ecto.Changeset.change(thing, %{canonical_url: activity_object_id(activity)})
+  #     #   |> repo().update()
+  #     # end
+  #
+  #     {:ok, activity}
+  #   else
+  #     e -> error(e, "Could not create VF object for federation")
+  #   end
+  # end
+  #
+  # defp ap_do(
+  #        activity_type,
+  #        activity_params
+  #      )
+  #      when is_atom(activity_type) do
+  #   ap_do(Atom.to_string(activity_type || :create), activity_params)
+  # end
+  #
+  # defp ap_do(
+  #        activity_type,
+  #        activity_params
+  #      ) do
+  #   warn(
+  #     "ValueFlows.Federation - activities of type #{activity_type} are not yet supported, will simply 'create' instead"
+  #   )
+  #
+  #   ap_do("create", activity_params)
+  # end
 
   def fetch_api_object(
         id,
@@ -229,85 +231,86 @@ defmodule ValueFlows.Util.Federation do
     |> info("ValueFlows.Federation - object prepared")
   end
 
-  defp ap_prepare_activity(
-         subject,
-         _activity_type,
-         thing,
-         ap_object,
-         object_ap_id \\ nil
-       ) do
-    adapter_utils = maybe_module(Bonfire.Federate.ActivityPub.AdapterUtils, subject)
-
-    if adapter_utils && module_enabled?(ActivityPub.Actor) do
-      thing = repo().maybe_preload(thing, creator: [character: [:peered]])
-
-      # |> repo().maybe_preload(:primary_accountable)
-      # |> repo().maybe_preload(:provider)
-      # |> repo().maybe_preload(:receiver)
-
-      with context <-
-             maybe_get_ap_id_by_local_id(Map.get(ap_object, "context")),
-           author <-
-             subject || maybe_id(thing, :creator) ||
-               maybe_id(thing, :primary_accountable) ||
-               maybe_id(thing, :provider),
-           actor <- ActivityPub.Actor.get_cached!(pointer: uid(author)),
-           object_ap_id <- object_ap_id || URIs.canonical_url(thing),
-           ap_object <-
-             Map.merge(ap_object, %{
-               "id" => object_ap_id,
-               "actor" => actor.ap_id,
-               "attributedTo" => actor.ap_id
-             })
-             |> maybe_put("context", context),
-           activity_params = %{
-             # FIXME: handle remote objects in references
-             local: true,
-             pointer: uid(thing),
-             actor: actor,
-             to:
-               [
-                 # uses an instance-wide default for now
-                 if(
-                   Bonfire.Common.Config.get_ext(
-                     __MODULE__,
-                     :default_boundary_preset,
-                     "public"
-                   ) == "public",
-                   do: adapter_utils.public_uri()
-                 ),
-                 context,
-                 URIs.canonical_url(e(thing, :creator, nil)),
-                 e(ap_object, "primaryAccountable", "id", nil),
-                 e(ap_object, "provider", "id", nil),
-                 e(ap_object, "receiver", "id", nil),
-                 e(
-                   ap_object,
-                   "resourceInventoriedAs",
-                   "primaryAccountable",
-                   "id",
-                   nil
-                 )
-               ]
-               |> filter_empty([])
-               |> Enum.uniq()
-               |> info("AP recipients"),
-             cc: [actor.data["followers"]],
-             object: ap_object,
-             context: context,
-             additional: %{
-               "cc" => [actor.data["followers"]]
-             }
-           } do
-        debug(
-          activity_params,
-          "ValueFlows.Federation - prepared to pass to ActivityPub lib"
-        )
-      end
-    else
-      error("VF - No integration available to federate activity")
-    end
-  end
+  # TODO: unused, its only caller is the commented-out `ap_prepare_activity` call in `ap_publish_activity` (outgoing federation of ValueFlows objects is disabled until it is refactored)
+  # defp ap_prepare_activity(
+  #        subject,
+  #        _activity_type,
+  #        thing,
+  #        ap_object,
+  #        object_ap_id \\ nil
+  #      ) do
+  #   adapter_utils = maybe_module(Bonfire.Federate.ActivityPub.AdapterUtils, subject)
+  #
+  #   if adapter_utils && module_enabled?(ActivityPub.Actor) do
+  #     thing = repo().maybe_preload(thing, creator: [character: [:peered]])
+  #
+  #     # |> repo().maybe_preload(:primary_accountable)
+  #     # |> repo().maybe_preload(:provider)
+  #     # |> repo().maybe_preload(:receiver)
+  #
+  #     with context <-
+  #            maybe_get_ap_id_by_local_id(Map.get(ap_object, "context")),
+  #          author <-
+  #            subject || maybe_id(thing, :creator) ||
+  #              maybe_id(thing, :primary_accountable) ||
+  #              maybe_id(thing, :provider),
+  #          actor <- ActivityPub.Actor.get_cached!(pointer: uid(author)),
+  #          object_ap_id <- object_ap_id || URIs.canonical_url(thing),
+  #          ap_object <-
+  #            Map.merge(ap_object, %{
+  #              "id" => object_ap_id,
+  #              "actor" => actor.ap_id,
+  #              "attributedTo" => actor.ap_id
+  #            })
+  #            |> maybe_put("context", context),
+  #          activity_params = %{
+  #            # FIXME: handle remote objects in references
+  #            local: true,
+  #            pointer: uid(thing),
+  #            actor: actor,
+  #            to:
+  #              [
+  #                # uses an instance-wide default for now
+  #                if(
+  #                  Bonfire.Common.Config.get_ext(
+  #                    __MODULE__,
+  #                    :default_boundary_preset,
+  #                    "public"
+  #                  ) == "public",
+  #                  do: adapter_utils.public_uri()
+  #                ),
+  #                context,
+  #                URIs.canonical_url(e(thing, :creator, nil)),
+  #                e(ap_object, "primaryAccountable", "id", nil),
+  #                e(ap_object, "provider", "id", nil),
+  #                e(ap_object, "receiver", "id", nil),
+  #                e(
+  #                  ap_object,
+  #                  "resourceInventoriedAs",
+  #                  "primaryAccountable",
+  #                  "id",
+  #                  nil
+  #                )
+  #              ]
+  #              |> filter_empty([])
+  #              |> Enum.uniq()
+  #              |> info("AP recipients"),
+  #            cc: [actor.data["followers"]],
+  #            object: ap_object,
+  #            context: context,
+  #            additional: %{
+  #              "cc" => [actor.data["followers"]]
+  #            }
+  #          } do
+  #       debug(
+  #         activity_params,
+  #         "ValueFlows.Federation - prepared to pass to ActivityPub lib"
+  #       )
+  #     end
+  #   else
+  #     error("VF - No integration available to federate activity")
+  #   end
+  # end
 
   @doc """
   Incoming federation
@@ -354,23 +357,24 @@ defmodule ValueFlows.Util.Federation do
     nil
   end
 
+  # TODO: unused, only ap_prepare_activity (commented out) called it
   # TODO better
-  defp maybe_get_ap_id_by_local_id("http" <> _ = url) do
-    url
-  end
-
-  defp maybe_get_ap_id_by_local_id(id) when is_binary(id) do
-    ActivityPub.Actor.get_cached!(pointer: id)
-    |> e(:ap_id, nil)
-  end
-
-  defp maybe_get_ap_id_by_local_id(%{id: id}),
-    do: maybe_get_ap_id_by_local_id(id)
-
-  defp maybe_get_ap_id_by_local_id(%{"id" => id}),
-    do: maybe_get_ap_id_by_local_id(id)
-
-  defp maybe_get_ap_id_by_local_id(_), do: nil
+  # defp maybe_get_ap_id_by_local_id("http" <> _ = url) do
+  #   url
+  # end
+  #
+  # defp maybe_get_ap_id_by_local_id(id) when is_binary(id) do
+  #   ActivityPub.Actor.get_cached!(pointer: id)
+  #   |> e(:ap_id, nil)
+  # end
+  #
+  # defp maybe_get_ap_id_by_local_id(%{id: id}),
+  #   do: maybe_get_ap_id_by_local_id(id)
+  #
+  # defp maybe_get_ap_id_by_local_id(%{"id" => id}),
+  #   do: maybe_get_ap_id_by_local_id(id)
+  #
+  # defp maybe_get_ap_id_by_local_id(_), do: nil
 
   def ap_graphql_fields(e, field_filters \\ []) do
     # debug(e)
@@ -380,7 +384,7 @@ defmodule ValueFlows.Util.Federation do
     # |> debug("ap_graphql_fields")
   end
 
-  defp ap_graphql_fields_filter(e, field_filters \\ []) do
+  defp ap_graphql_fields_filter(e, field_filters) do
     case e do
       {key, {key2, val}} ->
         if key not in field_filters and key2 not in field_filters and

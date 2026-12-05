@@ -43,11 +43,11 @@ defmodule ValueFlows.EconomicEvent.Track do
     end
   end
 
-  defp maybe_recurse(
-         objects,
-         recurse_limit \\ Util.default_recurse_limit(),
-         recurse_counter \\ 0
-       )
+  # defp maybe_recurse(
+  #        objects,
+  #        recurse_limit,
+  #        recurse_counter
+  #      )
 
   defp maybe_recurse(objects, recurse_limit, recurse_counter)
        when is_nil(recurse_limit) or recurse_limit > @max_recurse_limit,

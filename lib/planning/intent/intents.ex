@@ -18,7 +18,7 @@ defmodule ValueFlows.Planning.Intent.Intents do
   alias ValueFlows.Planning.Intent
   alias ValueFlows.Planning.Intent.Queries
 
-  @endpoint_module Application.compile_env!(:bonfire, :endpoint_module)
+  # @endpoint_module Application.compile_env!(:bonfire, :endpoint_module)
 
   @behaviour Bonfire.Federate.ActivityPub.FederationModules
   def federation_module,

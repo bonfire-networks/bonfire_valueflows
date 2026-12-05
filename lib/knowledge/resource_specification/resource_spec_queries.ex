@@ -134,9 +134,10 @@ defmodule ValueFlows.Knowledge.ResourceSpecification.Queries do
     )
   end
 
-  def filter(q, {:id, ids}) when is_list(ids) do
-    where(q, [resource_spec: c], c.id in ^ids)
-  end
+  # TODO: duplicate of the `{:id, ids}` clause near the top, which matches the same args
+  # def filter(q, {:id, ids}) when is_list(ids) do
+  #   where(q, [resource_spec: c], c.id in ^ids)
+  # end
 
   def filter(q, {:context_id, id}) when is_binary(id) do
     where(q, [resource_spec: c], c.context_id == ^id)
@@ -233,13 +234,14 @@ defmodule ValueFlows.Knowledge.ResourceSpecification.Queries do
   def filter(q, other_filter),
     do: ValueFlows.Util.common_filters(q, other_filter)
 
-  defp page(q, %{after: cursor, limit: limit}, desc: :followers) do
-    filter(q, cursor: [followers: {:lte, cursor}], limit: limit + 2)
-  end
-
-  defp page(q, %{before: cursor, limit: limit}, desc: :followers) do
-    filter(q, cursor: [followers: {:gte, cursor}], limit: limit + 2)
-  end
-
-  defp page(q, %{limit: limit}, _), do: filter(q, limit: limit + 1)
+  # TODO: unused, nothing in the module calls it (a followers-count cursor page, copied from the geolocation queries)
+  # defp page(q, %{after: cursor, limit: limit}, desc: :followers) do
+  #   filter(q, cursor: [followers: {:lte, cursor}], limit: limit + 2)
+  # end
+  #
+  # defp page(q, %{before: cursor, limit: limit}, desc: :followers) do
+  #   filter(q, cursor: [followers: {:gte, cursor}], limit: limit + 2)
+  # end
+  #
+  # defp page(q, %{limit: limit}, _), do: filter(q, limit: limit + 1)
 end

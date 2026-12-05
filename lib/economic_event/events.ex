@@ -261,7 +261,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
 
   defp reversible?(_event), do: false
 
-  defp create_somethings(creator, event_attrs, extra_attrs \\ %{})
+  # defp create_somethings(creator, event_attrs, extra_attrs)
 
   defp create_somethings(
          _creator,
@@ -569,12 +569,12 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
   defp put_allow_negative(resource_attrs, event_attrs),
     do: Map.put(resource_attrs, :allow_negative, Map.get(event_attrs, :allow_negative) == true)
 
-  @doc "Create resource + event. Call create/3 instead."
+  # Create resource + event. Call create/3 instead.
   defp create_resource_and_event(
          creator,
          event_attrs,
          new_inventoried_resource,
-         field_name \\ :resource_inventoried_as_id
+         field_name
        ) do
     new_resource_attrs = Map.put_new(new_inventoried_resource, :is_public, true)
 
@@ -601,9 +601,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
     end)
   end
 
-  @doc """
-  Create an Event (with preexisting resources). Use create/3 instead.
-  """
+  # Create an Event (with preexisting resources). Use create/3 instead.
   defp create_event(creator, new_event_attrs) do
     repo().transact_with(fn ->
       with :ok <- validate_user_involvement(creator, new_event_attrs),
@@ -650,9 +648,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
       else: true
   end
 
-  @doc """
-  Find value calculations related to event and run them, generating reciprocal events.
-  """
+  # Find value calculations related to event and run them, generating reciprocal events.
   defp create_reciprocal_events(%{} = event) do
     case ValueCalculations.one([:default, event: event]) do
       # FIXME: throw error on multiple calcs

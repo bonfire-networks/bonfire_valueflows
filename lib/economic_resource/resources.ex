@@ -260,7 +260,7 @@ defmodule ValueFlows.EconomicResource.EconomicResources do
     )
   end
 
-  defp prepare_attrs(attrs, creator \\ nil) do
+  defp prepare_attrs(attrs, creator) do
     attrs
     |> Enums.maybe_put(
       :primary_accountable_id,

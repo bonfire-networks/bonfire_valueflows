@@ -102,7 +102,8 @@ defmodule ValueFlows.Agent.Agents do
     end
   end
 
-  def add_type(a) do
-    Map.put(a, :agent_type, :person)
-  end
+  # TODO: shadowed by the first `add_type(a)` clause, which matches the same args
+  # def add_type(a) do
+  #   Map.put(a, :agent_type, :person)
+  # end
 end

@@ -18,8 +18,8 @@ defmodule ValueFlows.ValueCalculation do
     belongs_to(:creator, ValueFlows.Util.user_schema())
     belongs_to(:context, Needle.Pointer)
     belongs_to(:value_unit, Bonfire.Quantify.Unit)
-    belongs_to(:action, ValueFlows.Actions.Action, type: :string)
-    belongs_to(:value_action, ValueFlows.Actions.Action, type: :string)
+    belongs_to(:action, ValueFlows.Knowledge.Action, type: :string)
+    belongs_to(:value_action, ValueFlows.Knowledge.Action, type: :string)
 
     belongs_to(
       :resource_conforms_to,

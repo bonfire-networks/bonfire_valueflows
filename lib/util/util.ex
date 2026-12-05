@@ -165,10 +165,11 @@ defmodule ValueFlows.Util do
     publish(creator_or_provider(thing), verb, thing, editing: true)
   end
 
-  def publish(%{creator_id: _creator_id}, verb) do
-    warn("Could not publish (#{verb})")
-    {:ok, nil}
-  end
+  # TODO: shadowed by the `publish(thing, verb)` clause above, which matches the same args
+  # def publish(%{creator_id: _creator_id}, verb) do
+  #   warn("Could not publish (#{verb})")
+  #   {:ok, nil}
+  # end
 
   defp creator_or_provider(thing) do
     e(thing, :creator, nil) || e(thing, :provider, nil) || e(thing, :creator_id, nil) ||
