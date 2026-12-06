@@ -33,7 +33,6 @@ defmodule Bonfire.ValueFlows.DataCase do
   end
 
   setup tags do
-    import Bonfire.Common.Config, only: [repo: 0]
     ActivityPub.Utils.cache_clear()
     Bonfire.Common.Test.Interactive.setup_test_repo(tags)
 

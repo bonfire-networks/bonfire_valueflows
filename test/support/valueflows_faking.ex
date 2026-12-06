@@ -142,13 +142,6 @@ defmodule ValueFlows.Test.Faking do
     assert_proposal(proposal_as_api_map(proposal))
   end
 
-  # the struct's field is `created_at` (its column and the GraphQL field are `created`), so the assertions check it under the API's name
-  defp proposal_as_api_map(%Proposal{} = proposal) do
-    proposal
-    |> Map.from_struct()
-    |> Map.put(:created, proposal.created_at)
-  end
-
   def assert_proposal(proposal) do
     assert_object(proposal, :assert_proposal,
       id: &assert_ulid/1,
@@ -159,6 +152,13 @@ defmodule ValueFlows.Test.Faking do
       has_end: assert_optional(&assert_datetime/1),
       created: assert_optional(&assert_datetime/1)
     )
+  end
+
+  # the struct's field is `created_at` (its column and the GraphQL field are `created`), so the assertions check it under the API's name
+  defp proposal_as_api_map(%Proposal{} = proposal) do
+    proposal
+    |> Map.from_struct()
+    |> Map.put(:created, proposal.created_at)
   end
 
   def assert_proposal(%Proposal{} = proposal, %{} = proposal2) do
