@@ -1,0 +1,99 @@
+#: extensions/bonfire_valueflows/lib/planning/commitment/commitment.ex:1
+#, elixir-autogen, elixir-format
+msgid "Delete this commitment"
+msgstr ""
+
+#: extensions/bonfire_valueflows/lib/economic_event/event.ex:1
+#, elixir-autogen, elixir-format
+msgid "Delete this economic event"
+msgstr ""
+
+#: extensions/bonfire_valueflows/lib/economic_resource/resource.ex:1
+#, elixir-autogen, elixir-format
+msgid "Delete this economic resource"
+msgstr ""
+
+#: extensions/bonfire_valueflows/lib/planning/intent/intent.ex:1
+#, elixir-autogen, elixir-format
+msgid "Delete this intent"
+msgstr ""
+
+#: extensions/bonfire_valueflows/lib/process/process.ex:1
+#, elixir-autogen, elixir-format
+msgid "Delete this process"
+msgstr ""
+
+#: extensions/bonfire_valueflows/lib/knowledge/process_specification/process_spec.ex:1
+#, elixir-autogen, elixir-format
+msgid "Delete this process specification"
+msgstr ""
+
+#: extensions/bonfire_valueflows/lib/proposal/proposal.ex:1
+#, elixir-autogen, elixir-format
+msgid "Delete this proposal"
+msgstr ""
+
+#: extensions/bonfire_valueflows/lib/knowledge/resource_specification/resource_spec.ex:1
+#, elixir-autogen, elixir-format
+msgid "Delete this resource specification"
+msgstr ""
+
+#: extensions/bonfire_valueflows/lib/planning/satisfaction/satisfaction.ex:1
+#, elixir-autogen, elixir-format
+msgid "Delete this satisfaction"
+msgstr ""
+
+#: extensions/bonfire_valueflows/lib/value_calculation/value_calculation.ex:1
+#, elixir-autogen, elixir-format
+msgid "Delete this value calculation"
+msgstr ""
+
+#: extensions/bonfire_valueflows/lib/planning/commitment/commitment.ex:1
+#, elixir-autogen, elixir-format
+msgid "commitment"
+msgstr ""
+
+#: extensions/bonfire_valueflows/lib/economic_event/event.ex:1
+#, elixir-autogen, elixir-format
+msgid "economic event"
+msgstr ""
+
+#: extensions/bonfire_valueflows/lib/economic_resource/resource.ex:1
+#, elixir-autogen, elixir-format
+msgid "economic resource"
+msgstr ""
+
+#: extensions/bonfire_valueflows/lib/planning/intent/intent.ex:1
+#, elixir-autogen, elixir-format
+msgid "intent"
+msgstr ""
+
+#: extensions/bonfire_valueflows/lib/process/process.ex:1
+#, elixir-autogen, elixir-format
+msgid "process"
+msgstr ""
+
+#: extensions/bonfire_valueflows/lib/knowledge/process_specification/process_spec.ex:1
+#, elixir-autogen, elixir-format
+msgid "process specification"
+msgstr ""
+
+#: extensions/bonfire_valueflows/lib/proposal/proposal.ex:1
+#, elixir-autogen, elixir-format
+msgid "proposal"
+msgstr ""
+
+#: extensions/bonfire_valueflows/lib/knowledge/resource_specification/resource_spec.ex:1
+#, elixir-autogen, elixir-format
+msgid "resource specification"
+msgstr ""
+
+#: extensions/bonfire_valueflows/lib/planning/satisfaction/satisfaction.ex:1
+#, elixir-autogen, elixir-format
+msgid "satisfaction"
+msgstr ""
+
+#: extensions/bonfire_valueflows/lib/value_calculation/value_calculation.ex:1
+#, elixir-autogen, elixir-format
+msgid "value calculation"
+msgstr ""
