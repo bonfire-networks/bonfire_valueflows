@@ -51,13 +51,10 @@ defmodule ValueFlows.ValueCalculation.GraphQLTest do
     end
   end
 
-  describe "valueCalculationsPages" do
-    # TODO: re-enable once GraphQL paging is refactored to vf-graphql's cursor connections
-    @tag :skip
-    test "returns a paginated list of value calculations" do
+  describe "valueCalculations connection" do
+    test "pages through the value calculations that are not deleted, and counts them" do
       user = fake_agent!()
       calcs = some(5, fn -> fake_value_calculation!(user) end)
-      after_calc = List.first(calcs)
       # deleted
       some(2, fn ->
         calc = fake_value_calculation!(user)
@@ -65,12 +62,15 @@ defmodule ValueFlows.ValueCalculation.GraphQLTest do
         calc
       end)
 
-      q = value_calculations_pages_query()
-      conn = user_conn(user)
-      vars = %{after: [after_calc.id], limit: 2}
-      assert page = grumble_post_key(q, conn, :value_calculations_pages, vars)
-      assert Enum.count(calcs) == page["totalCount"]
-      assert List.first(page["edges"])["id"] == after_calc.id
+      assert_connection_paging(user_conn(user), "valueCalculations", Enum.map(calcs, & &1.id))
+    end
+
+    test "the old valueCalculationsPages field is gone" do
+      assert_old_field_gone(
+        user_conn(fake_agent!()),
+        "valueCalculations",
+        "valueCalculationsPages"
+      )
     end
   end
 

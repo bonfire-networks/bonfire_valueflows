@@ -617,7 +617,8 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
   end
 
   defp post_create_event(event, creator, attrs) do
-    with event = preload_all(event),
+    # the creator is the acting user, already loaded with its locality by whoever bound it: reuse it rather than the creator that `preload_all` reloads without it, as a non-public boundary classifies the event by its creator's locality
+    with event = %{preload_all(event) | creator: creator},
          {:ok, event} <- maybe_apply_to_resources(event, creator),
          {:ok, event} <- ValueFlows.Util.try_tag_thing(creator, event, attrs),
          {:ok, _activity} <-
@@ -711,7 +712,8 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
     end
   end
 
-  defp validate_may_update(user, event) do
+  @doc "`:ok` if the user may update the event: provider or receiver of it, else allowed to `:edit` it. Also the rule for setting its `satisfies` links."
+  def validate_may_update(user, event) do
     with {:error, _} <- validate_user_involvement(user, event) do
       ValueFlows.Util.can?(user, :edit, event)
     end

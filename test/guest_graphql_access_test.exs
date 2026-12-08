@@ -18,6 +18,10 @@ defmodule ValueFlows.GuestGraphQLAccessTest do
 
   defp needs_login?(_), do: false
 
+  # the query ran without any error: it neither asked for a login nor failed validation
+  defp guest_ok?({:ok, %{errors: _}}), do: false
+  defp guest_ok?({:ok, %{data: _}}), do: true
+
   test "a guest can query a process and the list of processes" do
     user = fake_agent!()
     process = fake_process!(user)
@@ -26,7 +30,7 @@ defmodule ValueFlows.GuestGraphQLAccessTest do
              guest_run("query($id: ID!) { process(id: $id) { id } }", %{"id" => process.id})
            )
 
-    refute needs_login?(guest_run("{ processesPages { edges { id } } }"))
+    assert guest_ok?(guest_run("{ processes { edges { node { id } } } }"))
   end
 
   test "a guest can query a task (intent), the list of tasks, offers and needs" do
@@ -37,9 +41,9 @@ defmodule ValueFlows.GuestGraphQLAccessTest do
              guest_run("query($id: ID!) { intent(id: $id) { id } }", %{"id" => intent.id})
            )
 
-    refute needs_login?(guest_run("{ intentsPages { edges { id } } }"))
-    refute needs_login?(guest_run("{ offersPages { edges { id } } }"))
-    refute needs_login?(guest_run("{ needsPages { edges { id } } }"))
+    assert guest_ok?(guest_run("{ intents { edges { node { id } } } }"))
+    assert guest_ok?(guest_run("{ offers { edges { node { id } } } }"))
+    assert guest_ok?(guest_run("{ needs { edges { node { id } } } }"))
   end
 
   test "control: other ValueFlows queries still ask a guest to log in" do

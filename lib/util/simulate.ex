@@ -92,7 +92,13 @@ defmodule ValueFlows.Simulate do
   end
 
   def fake_agent_from_user!(user) do
-    ValueFlows.Agent.Agents.character_to_agent(user)
+    # settings loaded, as the acting user the API and the UI hand to the create functions has them, which the default boundary preset read of those needs
+    user = Bonfire.Common.Repo.maybe_preload(user, :settings)
+
+    # put back after the conversion, which drops a nil `settings` (a user with none stored yet) and so leaves a map that `Settings` takes for one whose settings were never loaded
+    user
+    |> ValueFlows.Agent.Agents.character_to_agent()
+    |> Map.put(:settings, user.settings)
   end
 
   def resource_specification(base \\ %{}) do

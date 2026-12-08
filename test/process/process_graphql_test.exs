@@ -55,8 +55,8 @@ defmodule ValueFlows.Process.GraphQLTest do
     end
   end
 
-  describe "Processes" do
-    test "returns a list of Processes" do
+  describe "processes connection" do
+    test "pages through the processes that are not deleted, and counts them" do
       user = fake_agent!()
       processes = some(5, fn -> fake_process!(user) end)
       # deleted
@@ -66,31 +66,11 @@ defmodule ValueFlows.Process.GraphQLTest do
         process
       end)
 
-      q = processes_query()
-      conn = user_conn(user)
-      assert fetched_processes = grumble_post_key(q, conn, :processes, %{})
-      assert Enum.count(processes) == Enum.count(fetched_processes)
+      assert_connection_paging(user_conn(user), "processes", Enum.map(processes, & &1.id))
     end
-  end
 
-  describe "processesPages" do
-    test "fetches all items that are not deleted" do
-      user = fake_agent!()
-      processes = some(5, fn -> fake_process!(user) end)
-      after_process = List.first(processes)
-      # create & delete some others
-      some(2, fn ->
-        process = fake_process!(user)
-        {:ok, process} = Processes.soft_delete(process)
-        process
-      end)
-
-      vars = %{after: after_process.id, limit: 2}
-      q = processes_pages_query()
-      conn = user_conn(user)
-      assert page = grumble_post_key(q, conn, :processes_pages, vars)
-      assert 5 == page["totalCount"]
-      assert List.first(page["edges"])["id"] == after_process.id
+    test "the old processesPages field is gone" do
+      assert_old_field_gone(user_conn(fake_agent!()), "processes", "processesPages")
     end
   end
 

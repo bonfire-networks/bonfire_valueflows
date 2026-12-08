@@ -5,6 +5,12 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
     alias Bonfire.API.GraphQL
     use Bonfire.Common.Utils
 
+    # the `created` field of a record without a created timestamp of its own: when its id was made, as the `DateTime` the scalar needs (the raw id timestamp is an integer of milliseconds)
+    def fetch_created(%{id: id}, _, _) when is_binary(id),
+      do: {:ok, Bonfire.Common.DatesTimes.date_from_pointer(id)}
+
+    def fetch_created(_, _, _), do: {:ok, nil}
+
     def fetch_provider_edge(%{provider_id: id}, _, info) when not is_nil(id) do
       {:ok, ValueFlows.Agent.Agents.agent(id, GraphQL.current_user(info))}
     end

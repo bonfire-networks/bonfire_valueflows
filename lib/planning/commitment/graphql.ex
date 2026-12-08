@@ -6,7 +6,7 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
     alias Bonfire.API.GraphQL.ResolveField
 
     alias ValueFlows.Planning.Commitment.Commitments
-    alias ValueFlows.Planning.Satisfaction.Satisfactions
+    alias ValueFlows.Planning.Satisfies
 
     def commitment(%{id: id}, info) do
       ResolveField.run(%ResolveField{
@@ -82,32 +82,36 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
     def fetch_output_of_edge(_, _, _),
       do: {:ok, nil}
 
-    def fetch_created(%{id: id}, _, _) when is_binary(id),
-      do: Needle.ULID.timestamp(id)
-
-    def fetch_created(_, _, _),
-      do: {:ok, nil}
-
-    def fetch_satisfies_edge(%{id: id}, _, info) when is_binary(id),
-      do: Satisfactions.many([:default, user: GraphQL.current_user(info), satisfied_by_id: id])
-
-    def fetch_satisfies_edge(_, _, _),
-      do: {:ok, nil}
+    # disabled: returned the raw millisecond integer, which the DateTime scalar cannot render. The `created` field now resolves with `ValueFlows.Util.GraphQL.fetch_created/3`
+    # def fetch_created(%{id: id}, _, _) when is_binary(id),
+    #   do: Needle.ULID.timestamp(id)
+    #
+    # def fetch_created(_, _, _),
+    #   do: {:ok, nil}
 
     def create_commitment(%{commitment: attrs}, info) do
+      {intent_ids, attrs} = Map.pop(attrs, :satisfies)
+
       repo().transact_with(fn ->
         with {:ok, user} <- GraphQL.current_user_or_not_logged_in(info),
-             {:ok, comm} <- Commitments.create(user, attrs) do
+             {:ok, comm} <- Commitments.create(user, attrs),
+             {:ok, _} <- Satisfies.replace(user, comm, intent_ids) do
           {:ok, %{commitment: comm}}
         end
       end)
     end
 
+    # in one transaction, so that a refused list of links leaves the other changes unsaved
     def update_commitment(%{commitment: %{id: id} = changes}, info) do
-      with {:ok, user} <- GraphQL.current_user_or_not_logged_in(info),
-           {:ok, comm} <- Commitments.update(user, id, changes) do
-        {:ok, %{commitment: comm}}
-      end
+      {intent_ids, changes} = Map.pop(changes, :satisfies)
+
+      repo().transact_with(fn ->
+        with {:ok, user} <- GraphQL.current_user_or_not_logged_in(info),
+             {:ok, comm} <- Commitments.update(user, id, changes),
+             {:ok, _} <- Satisfies.replace(user, comm, intent_ids) do
+          {:ok, %{commitment: comm}}
+        end
+      end)
     end
 
     def delete_commitment(%{id: id}, info) do

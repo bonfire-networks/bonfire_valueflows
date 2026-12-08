@@ -186,8 +186,15 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
     end
   end
 
-  describe "intents" do
-    test "fetches all items that are not deleted" do
+  describe "intents connection" do
+    @filter_arg {"filter", "IntentSearchParams"}
+
+    defp fetch_filtered_intents(conn, filter),
+      do: fn vars ->
+        fetch_connection(conn, "intents", Map.put(vars, :filter, filter), "id", @filter_arg)
+      end
+
+    test "pages through the intents that are not deleted, and counts them" do
       user = fake_agent!()
       intents = some(5, fn -> fake_intent!(user) end)
       # deleted
@@ -197,28 +204,45 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
         intent
       end)
 
-      q = intents_query()
+      assert_connection_paging(user_conn(user), "intents", Enum.map(intents, & &1.id))
+    end
+
+    test "a filter narrows the connection, which still pages and counts" do
+      user = fake_agent!()
+      other = fake_agent!()
+      mine = some(5, fn -> fake_intent!(user, %{provider: user, receiver: nil}) end)
+      _others = some(3, fn -> fake_intent!(other, %{provider: other, receiver: nil}) end)
+
       conn = user_conn(user)
-      assert fetched_intents = grumble_post_key(q, conn, :intents, %{})
-      assert Enum.count(intents) == Enum.count(fetched_intents)
+
+      assert length(connection_node_ids(fetch_connection(conn, "intents", %{first: 20}))) == 8,
+             "control: without the filter all 8 are listed"
+
+      assert_connection_paging(conn, "intents", Enum.map(mine, & &1.id),
+        fetch: fetch_filtered_intents(conn, %{provider: [user.id]})
+      )
+    end
+
+    test "the old intentsPages field is gone" do
+      assert_old_field_gone(user_conn(fake_agent!()), "intents", "intentsPages")
     end
   end
 
-  describe "intentsPages" do
-    test "fetches all items that are not deleted" do
+  describe "offers and needs connections" do
+    test "offers lists the intents with no receiver, needs those with no provider" do
       user = fake_agent!()
-      intents = some(5, fn -> fake_intent!(user) end)
-      # deleted
-      some(2, fn ->
-        intent = fake_intent!(user)
-        {:ok, intent} = Intents.soft_delete(intent)
-        intent
-      end)
-
-      q = intents_pages_query()
+      offers = some(5, fn -> fake_intent!(user, %{provider: user, receiver: nil}) end)
+      needs = some(5, fn -> fake_intent!(user, %{provider: nil, receiver: user}) end)
       conn = user_conn(user)
-      assert page = grumble_post_key(q, conn, :intents_pages, %{})
-      assert Enum.count(intents) == page["totalCount"]
+
+      assert_connection_paging(conn, "offers", Enum.map(offers, & &1.id))
+      assert_connection_paging(conn, "needs", Enum.map(needs, & &1.id))
+    end
+
+    test "the old offersPages and needsPages fields are gone" do
+      conn = user_conn(fake_agent!())
+      assert_old_field_gone(conn, "offers", "offersPages")
+      assert_old_field_gone(conn, "needs", "needsPages")
     end
   end
 

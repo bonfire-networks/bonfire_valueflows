@@ -5,12 +5,13 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
     @radius_default_distance 100_000
 
     import Bonfire.Common.Config, only: [repo: 0]
+    require Ecto.Query
 
     alias Bonfire.API.GraphQL
 
     alias Bonfire.API.GraphQL.ResolveField
-    alias Bonfire.API.GraphQL.ResolveRootPage
-    alias Bonfire.API.GraphQL.FetchPage
+    # alias Bonfire.API.GraphQL.ResolveRootPage
+    # alias Bonfire.API.GraphQL.FetchPage
 
     alias ValueFlows.Proposal.Proposals
 
@@ -25,22 +26,35 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
       })
     end
 
-    def proposals(page_opts, info) do
-      ResolveRootPage.run(%ResolveRootPage{
-        module: __MODULE__,
-        fetcher: :fetch_proposals,
-        page_opts: page_opts,
-        info: info,
-        # popularity
-        cursor_validators: [
-          &(is_integer(&1) and &1 >= 0),
-          &Needle.UID.cast/1
-        ]
-      })
-    end
+    # TODO: unused since the `proposalsPages` field was replaced by the `proposals` connection
+    # def proposals(page_opts, info) do
+    #   ResolveRootPage.run(%ResolveRootPage{
+    #     module: __MODULE__,
+    #     fetcher: :fetch_proposals,
+    #     page_opts: page_opts,
+    #     info: info,
+    #     # popularity
+    #     cursor_validators: [
+    #       &(is_integer(&1) and &1 >= 0),
+    #       &Needle.UID.cast/1
+    #     ]
+    #   })
+    # end
 
-    def all_proposals(_page_opts, info) do
-      Proposals.many(user: GraphQL.current_user(info))
+    # TODO: unused since the `proposals(start, limit)` list was replaced by the `proposals` connection
+    # def all_proposals(_page_opts, info) do
+    #   Proposals.many(user: GraphQL.current_user(info))
+    # end
+
+    @doc "Resolves the `proposals` Relay connection: one query per page, plus a count only when `pageInfo.totalCount` is requested. Only proposals the user may see are listed and counted."
+    def proposals_connection(args, info) do
+      query =
+        ValueFlows.Proposal.Queries.query(ValueFlows.Proposal, [
+          :default,
+          user: GraphQL.current_user(info)
+        ])
+
+      Bonfire.API.GraphQL.Pagination.connection_paginate_with_count(query, args, info)
     end
 
     def eligible_location_edge(%{eligible_location_id: id} = proposal, _, _)
@@ -72,21 +86,22 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
       ])
     end
 
-    def fetch_proposals(page_opts, info) do
-      FetchPage.run(%FetchPage{
-        queries: ValueFlows.Proposal.Queries,
-        query: ValueFlows.Proposal,
-        page_opts: page_opts,
-        cursor_fn: & &1.id,
-        base_filters: [
-          :default,
-          # preload: [:provider, :receiver, :tags],
-          user: GraphQL.current_user(info)
-        ]
-
-        # data_filters: [page: [desc: [followers: page_opts]]],
-      })
-    end
+    # TODO: unused since the `proposalsPages` field was replaced by the `proposals` connection
+    # def fetch_proposals(page_opts, info) do
+    #   FetchPage.run(%FetchPage{
+    #     queries: ValueFlows.Proposal.Queries,
+    #     query: ValueFlows.Proposal,
+    #     page_opts: page_opts,
+    #     cursor_fn: & &1.id,
+    #     base_filters: [
+    #       :default,
+    #       # preload: [:provider, :receiver, :tags],
+    #       user: GraphQL.current_user(info)
+    #     ]
+    #
+    #     # data_filters: [page: [desc: [followers: page_opts]]],
+    #   })
+    # end
 
     def proposals_filtered(page_opts, info \\ nil) do
       # IO.inspect(proposals_filtered: page_opts)

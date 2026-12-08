@@ -83,9 +83,8 @@ defmodule ValueFlows.EconomicResource.GraphQLTest do
     end
   end
 
-  describe "EconomicResources" do
-    test "return a list of economicResources" do
-      user = fake_agent!()
+  describe "economicResources connection" do
+    defp fake_resources_and_deleted!(user) do
       resources = some(5, fn -> fake_economic_resource!(user) end)
       # deleted
       some(2, fn ->
@@ -94,35 +93,59 @@ defmodule ValueFlows.EconomicResource.GraphQLTest do
         resource
       end)
 
-      q = economic_resources_query()
-      conn = user_conn(user)
-
-      assert fetched_economic_resources = grumble_post_key(q, conn, :economic_resources, %{})
-
-      assert Enum.count(resources) == Enum.count(fetched_economic_resources)
+      resources
     end
-  end
 
-  describe "EconomicResourcesPages" do
-    test "return a list of economicResources" do
+    test "first: 2 gives 2 edges, hasNextPage and a string endCursor" do
       user = fake_agent!()
-      resources = some(5, fn -> fake_economic_resource!(user) end)
-      # deleted
-      some(2, fn ->
-        resource = fake_economic_resource!(user)
-        {:ok, resource} = EconomicResources.soft_delete(resource)
-        resource
-      end)
+      _resources = fake_resources_and_deleted!(user)
 
-      after_resource = List.first(resources)
+      assert %{"edges" => [%{"cursor" => cursor}, _], "pageInfo" => page_info} =
+               fetch_connection(user_conn(user), "economicResources", %{first: 2})
 
-      q = economic_resources_pages_query()
+      assert is_binary(cursor)
+      assert %{"hasNextPage" => true, "endCursor" => end_cursor} = page_info
+      assert is_binary(end_cursor)
+    end
+
+    test "after: endCursor gives the following items, without the cursor's item, and not the deleted ones" do
+      user = fake_agent!()
+      resources = fake_resources_and_deleted!(user)
       conn = user_conn(user)
-      vars = %{after: after_resource.id, limit: 2}
 
-      assert page = grumble_post_key(q, conn, :economic_resources_pages, vars)
-      assert Enum.count(resources) == page["totalCount"]
-      assert List.first(page["edges"])["id"] == after_resource.id
+      all_ids = connection_node_ids(fetch_connection(conn, "economicResources", %{first: 10}))
+      assert Enum.sort(all_ids) == resources |> Enum.map(& &1.id) |> Enum.sort()
+
+      page1 = fetch_connection(conn, "economicResources", %{first: 2})
+      assert connection_node_ids(page1) == Enum.take(all_ids, 2)
+
+      page2 =
+        fetch_connection(conn, "economicResources", %{
+          first: 2,
+          after: page1["pageInfo"]["endCursor"]
+        })
+
+      assert connection_node_ids(page2) == Enum.slice(all_ids, 2, 2)
+      refute List.last(connection_node_ids(page1)) in connection_node_ids(page2)
+      assert page2["pageInfo"]["hasPreviousPage"] == true
+    end
+
+    test "totalCount counts the resources that are not deleted" do
+      user = fake_agent!()
+      resources = fake_resources_and_deleted!(user)
+
+      assert fetch_connection(user_conn(user), "economicResources", %{first: 1})["pageInfo"][
+               "totalCount"
+             ] == length(resources)
+    end
+
+    test "the old economicResourcesPages field is gone" do
+      conn = user_conn(fake_agent!())
+      field_names = root_query_field_names(conn)
+
+      assert "economicResources" in field_names, "control: the connection field is there"
+      assert "economicResourcesFiltered" in field_names, "control: other fields are listed"
+      refute "economicResourcesPages" in field_names
     end
   end
 end

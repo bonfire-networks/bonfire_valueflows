@@ -90,9 +90,11 @@ defmodule ValueFlows.Util do
 
   def prepare_opts_and_maybe_set_boundaries(creator, thing, opts \\ []) do
     # TODO: make default audience configurable & per object audience selectable by user in API and UI (note: also in `Federation.ap_prepare_activity`)
+    # the caller's choice, then the per-type config, then the creator's own default preset setting (user, then instance, then public), as the composer does for posts
+    # Bonfire.Common.Config.get_ext(__MODULE__, :default_boundary_preset, "public") - replaced: the key was set nowhere, and one fixed default ignored the creator's own setting and the per-type default
     boundary_preset =
       e(opts, :attrs, :to_boundaries, nil) ||
-        Bonfire.Common.Config.get_ext(__MODULE__, :default_boundary_preset, "public")
+        default_boundary_preset_for(creator, thing)
 
     debug(boundary_preset, "boundary_preset")
 
@@ -135,6 +137,33 @@ defmodule ValueFlows.Util do
       do: Bonfire.Boundaries.set_boundaries(creator, thing, opts)
 
     opts
+  end
+
+  defp default_boundary_preset_for(creator, thing) do
+    # the type's preset: the creator's own setting, else the instance's, else the type's config entry (nil when none)
+    type_preset =
+      if is_struct(thing) do
+        Bonfire.Common.Settings.get(
+          [thing.__struct__, :default_boundary_preset],
+          nil,
+          current_user: creator
+        )
+      end
+
+    # saved settings may come back with atom values
+    if not is_nil(type_preset) and maybe_to_string(type_preset) != "",
+      do: maybe_to_string(type_preset),
+      else: default_boundary_preset_from_user(creator)
+  end
+
+  defp default_boundary_preset_from_user(creator) do
+    with true <- module_enabled?(Bonfire.Boundaries.Presets, creator),
+         [{preset_id, _name} | _] <-
+           Bonfire.Boundaries.Presets.default_boundaries(current_user: creator) do
+      preset_id
+    else
+      _ -> "public"
+    end
   end
 
   def publish(%{creator: creator, creator_id: creator_id, id: _} = thing, :update) do

@@ -10,7 +10,7 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
 
     alias Bonfire.API.GraphQL.ResolveField
     alias Bonfire.API.GraphQL.ResolvePages
-    alias Bonfire.API.GraphQL.ResolveRootPage
+    # alias Bonfire.API.GraphQL.ResolveRootPage
     alias Bonfire.API.GraphQL.FetchPage
 
     alias ValueFlows.EconomicEvent
@@ -40,22 +40,30 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
       })
     end
 
-    def events(page_opts, info) do
-      ResolveRootPage.run(%ResolveRootPage{
-        module: __MODULE__,
-        fetcher: :fetch_events,
-        page_opts: page_opts,
-        info: info,
-        # popularity
-        cursor_validators: [
-          &(is_integer(&1) and &1 >= 0),
-          &Needle.UID.cast/1
-        ]
-      })
-    end
+    # TODO: unused since the `economicEventsPages` field was replaced by the `economicEvents` connection
+    # def events(page_opts, info) do
+    #   ResolveRootPage.run(%ResolveRootPage{
+    #     module: __MODULE__,
+    #     fetcher: :fetch_events,
+    #     page_opts: page_opts,
+    #     info: info,
+    #     # popularity
+    #     cursor_validators: [
+    #       &(is_integer(&1) and &1 >= 0),
+    #       &Needle.UID.cast/1
+    #     ]
+    #   })
+    # end
 
-    def all_events(_, _) do
-      EconomicEvents.many([:default])
+    # TODO: unused since the `economicEvents(start, limit)` list was replaced by the `economicEvents` connection
+    # def all_events(_, _) do
+    #   EconomicEvents.many([:default])
+    # end
+
+    @doc "Resolves the `economicEvents` Relay connection: one query per page, plus a count only when `pageInfo.totalCount` is requested. Only events the user may see are listed and counted."
+    def events_connection(args, info) do
+      Queries.query(EconomicEvent, [:default, user: GraphQL.current_user(info)])
+      |> GraphQL.Pagination.connection_paginate_with_count(args, info)
     end
 
     def events_filtered(page_opts, _ \\ nil) do
@@ -275,18 +283,19 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
       })
     end
 
-    def fetch_events(page_opts, info) do
-      FetchPage.run(%FetchPage{
-        queries: ValueFlows.EconomicEvent.Queries,
-        query: ValueFlows.EconomicEvent,
-        page_opts: page_opts,
-        cursor_fn: & &1.id,
-        base_filters: [
-          :default,
-          user: GraphQL.current_user(info)
-        ]
-      })
-    end
+    # TODO: unused since the `economicEventsPages` field was replaced by the `economicEvents` connection
+    # def fetch_events(page_opts, info) do
+    #   FetchPage.run(%FetchPage{
+    #     queries: ValueFlows.EconomicEvent.Queries,
+    #     query: ValueFlows.EconomicEvent,
+    #     page_opts: page_opts,
+    #     cursor_fn: & &1.id,
+    #     base_filters: [
+    #       :default,
+    #       user: GraphQL.current_user(info)
+    #     ]
+    #   })
+    # end
 
     def fetch_resource_inventoried_as_edge(
           %{resource_inventoried_as: {:error, _} = error},
@@ -379,26 +388,37 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
     # Mutations
 
     def create_event(%{event: event_attrs} = params, info) do
+      {intent_ids, event_attrs} = Map.pop(event_attrs, :satisfies)
+
       repo().transact_with(fn ->
         with {:ok, user} <- GraphQL.current_user_or_not_logged_in(info),
              {:ok, uploads} <-
                Bonfire.API.GraphQL.CommonResolver.maybe_upload(user, event_attrs, info),
              event_attrs = Map.merge(event_attrs, uploads),
-             event_attrs = Map.merge(event_attrs, %{is_public: true}) do
-          EconomicEvents.create(user, event_attrs, params)
+             event_attrs = Map.merge(event_attrs, %{is_public: true}),
+             {:ok, %{economic_event: event} = created} <-
+               EconomicEvents.create(user, event_attrs, params),
+             {:ok, _} <- ValueFlows.Planning.Satisfies.replace(user, event, intent_ids) do
+          {:ok, created}
         end
       end)
     end
 
+    # in one transaction, so that a refused list of links leaves the other changes unsaved
     def update_event(%{event: %{id: id} = changes}, info) do
-      with {:ok, user} <- GraphQL.current_user_or_not_logged_in(info),
-           {:ok, event} <- event(%{id: id}, info),
-           {:ok, event} <-
-             EconomicEvents.update(user, event, changes,
-               upload: &Bonfire.API.GraphQL.CommonResolver.maybe_upload(user, &1, info)
-             ) do
-        {:ok, %{economic_event: event}}
-      end
+      {intent_ids, changes} = Map.pop(changes, :satisfies)
+
+      repo().transact_with(fn ->
+        with {:ok, user} <- GraphQL.current_user_or_not_logged_in(info),
+             {:ok, event} <- event(%{id: id}, info),
+             {:ok, event} <-
+               EconomicEvents.update(user, event, changes,
+                 upload: &Bonfire.API.GraphQL.CommonResolver.maybe_upload(user, &1, info)
+               ),
+             {:ok, _} <- ValueFlows.Planning.Satisfies.replace(user, event, intent_ids) do
+          {:ok, %{economic_event: event}}
+        end
+      end)
     end
 
     def delete_event(%{id: id}, info) do

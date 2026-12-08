@@ -22,7 +22,11 @@ defmodule ValueFlows.AllMigrations do
     ValueFlows.Claim.Migrations.up()
 
     ValueFlows.Planning.Commitment.Migrations.up()
-    ValueFlows.Planning.Satisfaction.Migrations.up()
+
+    # ValueFlows.Planning.Satisfaction.Migrations.up() - removed: a later migration drops the table; on a fresh install the import_commitment_satisfaction migration still creates it before the satisfies copy reads it
+    ValueFlows.Planning.Satisfies.Migrations.up()
+
+    ValueFlows.Agreement.Migrations.up()
   end
 
   def down do
@@ -39,8 +43,12 @@ defmodule ValueFlows.AllMigrations do
 
     ValueFlows.ValueCalculation.Migrations.down()
 
+    ValueFlows.Agreement.Migrations.down()
+    ValueFlows.Planning.Satisfies.Migrations.down()
+
     ValueFlows.Claim.Migrations.down()
     ValueFlows.Planning.Commitment.Migrations.down()
-    ValueFlows.Planning.Satisfaction.Migrations.down()
+
+    # ValueFlows.Planning.Satisfaction.Migrations.down() - removed with its up: a later migration drops the table
   end
 end

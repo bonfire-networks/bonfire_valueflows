@@ -126,8 +126,11 @@ defmodule ValueFlows.Proposal.Proposals do
     repo().transact_with(fn ->
       with {:ok, proposal} <-
              repo().insert(Proposal.create_changeset(creator, attrs)),
+           # the creator is the acting user, already loaded with its locality by whoever bound it: a non-public boundary classifies the proposal by its creator's locality
            {:ok, _activity} <-
-             ValueFlows.Util.publish(creator, :propose, proposal, attrs: attrs) do
+             ValueFlows.Util.publish(creator, :propose, %{proposal | creator: creator},
+               attrs: attrs
+             ) do
         indexing_object_format(proposal) |> ValueFlows.Util.index_for_search(creator)
         {:ok, preload_all(proposal)}
       end

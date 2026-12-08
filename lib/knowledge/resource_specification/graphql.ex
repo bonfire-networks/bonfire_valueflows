@@ -7,7 +7,7 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
 
     alias Bonfire.API.GraphQL.ResolveField
     alias Bonfire.API.GraphQL.ResolvePages
-    alias Bonfire.API.GraphQL.ResolveRootPage
+    # alias Bonfire.API.GraphQL.ResolveRootPage
     alias Bonfire.API.GraphQL.FetchPage
     alias Bonfire.API.GraphQL.Fields
     alias Bonfire.API.GraphQL.Page
@@ -111,25 +111,36 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
       })
     end
 
-    def resource_specs(page_opts, info) do
-      # IO.inspect(resource_specs: page_opts)
-      ResolveRootPage.run(%ResolveRootPage{
-        module: __MODULE__,
-        fetcher: :fetch_resource_specs,
-        page_opts: page_opts,
-        info: info,
-        # popularity
-        cursor_validators: [
-          &(is_integer(&1) and &1 >= 0),
-          &Needle.UID.cast/1
-        ]
-      })
-    end
+    # TODO: unused since the `resourceSpecificationsPages` field was replaced by the `resourceSpecifications` connection
+    # def resource_specs(page_opts, info) do
+    #   # IO.inspect(resource_specs: page_opts)
+    #   ResolveRootPage.run(%ResolveRootPage{
+    #     module: __MODULE__,
+    #     fetcher: :fetch_resource_specs,
+    #     page_opts: page_opts,
+    #     info: info,
+    #     # popularity
+    #     cursor_validators: [
+    #       &(is_integer(&1) and &1 >= 0),
+    #       &Needle.UID.cast/1
+    #     ]
+    #   })
+    # end
 
-    def all_resource_specs(_, _) do
-      ResourceSpecifications.many([
-        :default
+    # TODO: unused since the `resourceSpecifications(start, limit)` list was replaced by the `resourceSpecifications` connection
+    # def all_resource_specs(_, _) do
+    #   ResourceSpecifications.many([
+    #     :default
+    #   ])
+    # end
+
+    @doc "Resolves the `resourceSpecifications` Relay connection: one query per page, plus a count only when `pageInfo.totalCount` is requested. Resource specifications have no boundaries: the deleted and disabled ones, and the unpublished ones of other users, are left out."
+    def resource_specs_connection(args, info) do
+      Queries.query(ResourceSpecification, [
+        :paginated_default,
+        user: GraphQL.current_user(info)
       ])
+      |> GraphQL.Pagination.connection_paginate_with_count(args, info)
     end
 
     def fetch_default_unit_of_effort_edge(
@@ -205,26 +216,27 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
       })
     end
 
-    def fetch_resource_specs(page_opts, info) do
-      #  |> IO.inspect
-      FetchPage.run(%FetchPage{
-        queries: ValueFlows.Knowledge.ResourceSpecification.Queries,
-        query: ValueFlows.Knowledge.ResourceSpecification,
-        # preload: [:tags],
-        # cursor_fn: ResourceSpecifications.cursor(:followers),
-        page_opts: page_opts,
-        base_filters: [
-          :paginated_default,
-          # preload: [:tags],
-          user: GraphQL.current_user(info)
-        ],
-        data_filters:
-          Bonfire.API.GraphQL.fetch_data_filters(
-            [paginate_id: page_opts],
-            info
-          )
-      })
-    end
+    # TODO: unused since the `resourceSpecificationsPages` field was replaced by the `resourceSpecifications` connection
+    # def fetch_resource_specs(page_opts, info) do
+    #   #  |> IO.inspect
+    #   FetchPage.run(%FetchPage{
+    #     queries: ValueFlows.Knowledge.ResourceSpecification.Queries,
+    #     query: ValueFlows.Knowledge.ResourceSpecification,
+    #     # preload: [:tags],
+    #     # cursor_fn: ResourceSpecifications.cursor(:followers),
+    #     page_opts: page_opts,
+    #     base_filters: [
+    #       :paginated_default,
+    #       # preload: [:tags],
+    #       user: GraphQL.current_user(info)
+    #     ],
+    #     data_filters:
+    #       Bonfire.API.GraphQL.fetch_data_filters(
+    #         [paginate_id: page_opts],
+    #         info
+    #       )
+    #   })
+    # end
 
     def create_resource_spec(
           %{resource_specification: resource_spec_attrs},

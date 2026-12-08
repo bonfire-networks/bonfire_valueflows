@@ -1,3 +1,5 @@
+# Kept only so that the migrations creating and dropping `vf_satisfaction` can run (they read its table id); its context, queries and GraphQL modules are commented out because `ValueFlows.Planning.Satisfies` replaces the class.
+# TODO: delete this module and `Satisfaction.Migrations` once no instance needs the old migrations.
 defmodule ValueFlows.Planning.Satisfaction do
   use Needle.Pointable,
     otp_app: :bonfire,

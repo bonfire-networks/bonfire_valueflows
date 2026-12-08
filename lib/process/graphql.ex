@@ -10,7 +10,7 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
     # ResolveFields,
     # ResolvePage,
     alias Bonfire.API.GraphQL.ResolvePages
-    alias Bonfire.API.GraphQL.ResolveRootPage
+    # alias Bonfire.API.GraphQL.ResolveRootPage
     alias Bonfire.API.GraphQL.FetchPage
 
     # FetchPages,
@@ -48,22 +48,30 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
       })
     end
 
-    def processes(page_opts, info) do
-      ResolveRootPage.run(%ResolveRootPage{
-        module: __MODULE__,
-        fetcher: :fetch_processes,
-        page_opts: page_opts,
-        info: info,
-        # popularity
-        cursor_validators: [
-          &(is_integer(&1) and &1 >= 0),
-          &Needle.UID.cast/1
-        ]
-      })
-    end
+    # TODO: unused since the `processesPages` field was replaced by the `processes` connection
+    # def processes(page_opts, info) do
+    #   ResolveRootPage.run(%ResolveRootPage{
+    #     module: __MODULE__,
+    #     fetcher: :fetch_processes,
+    #     page_opts: page_opts,
+    #     info: info,
+    #     # popularity
+    #     cursor_validators: [
+    #       &(is_integer(&1) and &1 >= 0),
+    #       &Needle.UID.cast/1
+    #     ]
+    #   })
+    # end
 
-    def all_processes(_, _) do
-      Processes.many([:default])
+    # TODO: unused since the `processes(start, limit)` list was replaced by the `processes` connection
+    # def all_processes(_, _) do
+    #   Processes.many([:default])
+    # end
+
+    @doc "Resolves the `processes` Relay connection: one query per page, plus a count only when `pageInfo.totalCount` is requested. Only processes the user may see are listed and counted."
+    def processes_connection(args, info) do
+      Queries.query(Process, [:default, user: GraphQL.current_user(info)])
+      |> GraphQL.Pagination.connection_paginate_with_count(args, info)
     end
 
     def track(process, attrs, info) do
@@ -288,26 +296,27 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
       })
     end
 
-    def fetch_processes(page_opts, info) do
-      FetchPage.run(%FetchPage{
-        queries: ValueFlows.Process.Queries,
-        query: ValueFlows.Process,
-        # preload: [:provider, :receiver, :tags],
-        # cursor_fn: Processes.cursor(:followers),
-        page_opts: page_opts,
-        cursor_fn: & &1.id,
-        base_filters: [
-          :default,
-          # preload: [:provider, :receiver, :tags],
-          user: GraphQL.current_user(info)
-        ],
-        data_filters:
-          Bonfire.API.GraphQL.fetch_data_filters(
-            [paginate_id: page_opts],
-            info
-          )
-      })
-    end
+    # TODO: unused since the `processesPages` field was replaced by the `processes` connection
+    # def fetch_processes(page_opts, info) do
+    #   FetchPage.run(%FetchPage{
+    #     queries: ValueFlows.Process.Queries,
+    #     query: ValueFlows.Process,
+    #     # preload: [:provider, :receiver, :tags],
+    #     # cursor_fn: Processes.cursor(:followers),
+    #     page_opts: page_opts,
+    #     cursor_fn: & &1.id,
+    #     base_filters: [
+    #       :default,
+    #       # preload: [:provider, :receiver, :tags],
+    #       user: GraphQL.current_user(info)
+    #     ],
+    #     data_filters:
+    #       Bonfire.API.GraphQL.fetch_data_filters(
+    #         [paginate_id: page_opts],
+    #         info
+    #       )
+    #   })
+    # end
 
     def create_process(%{process: process_attrs}, info) do
       repo().transact_with(fn ->

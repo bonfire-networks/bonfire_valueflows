@@ -4,9 +4,9 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
     import Bonfire.Common.Config, only: [repo: 0]
 
     alias Bonfire.API.GraphQL
-    alias Bonfire.API.GraphQL.FetchPage
+    # alias Bonfire.API.GraphQL.FetchPage
     alias Bonfire.API.GraphQL.ResolveField
-    alias Bonfire.API.GraphQL.ResolveRootPage
+    # alias Bonfire.API.GraphQL.ResolveRootPage
 
     alias ValueFlows.ValueCalculation.ValueCalculations
 
@@ -19,17 +19,27 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
       })
     end
 
-    def value_calculations(page_opts, info) do
-      ResolveRootPage.run(%ResolveRootPage{
-        module: __MODULE__,
-        fetcher: :fetch_value_calculations,
-        page_opts: page_opts,
-        info: info,
-        cursor_validators: [
-          &(is_integer(&1) and &1 >= 0),
-          &Needle.UID.cast/1
-        ]
-      })
+    # TODO: unused since the `valueCalculationsPages` field was replaced by the `valueCalculations` connection
+    # def value_calculations(page_opts, info) do
+    #   ResolveRootPage.run(%ResolveRootPage{
+    #     module: __MODULE__,
+    #     fetcher: :fetch_value_calculations,
+    #     page_opts: page_opts,
+    #     info: info,
+    #     cursor_validators: [
+    #       &(is_integer(&1) and &1 >= 0),
+    #       &Needle.UID.cast/1
+    #     ]
+    #   })
+    # end
+
+    @doc "Resolves the `valueCalculations` Relay connection: one query per page, plus a count only when `pageInfo.totalCount` is requested."
+    def value_calculations_connection(args, info) do
+      ValueFlows.ValueCalculation.Queries.query(ValueFlows.ValueCalculation, [
+        :default,
+        creator: GraphQL.current_user(info)
+      ])
+      |> GraphQL.Pagination.connection_paginate_with_count(args, info)
     end
 
     def fetch_value_calculation(info, id) do
@@ -40,21 +50,22 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
       ])
     end
 
-    def fetch_value_calculations(page_opts, info) do
-      filters = info |> Map.get(:data_filters, %{}) |> Keyword.new()
-
-      FetchPage.run(%FetchPage{
-        queries: ValueFlows.ValueCalculation.Queries,
-        query: ValueFlows.ValueCalculation,
-        page_opts: page_opts,
-        cursor_fn: & &1.id,
-        base_filters: [
-          :default,
-          creator: GraphQL.current_user(info)
-        ],
-        data_filters: [filters ++ [paginate_id: page_opts]]
-      })
-    end
+    # TODO: unused since the `valueCalculationsPages` field was replaced by the `valueCalculations` connection
+    # def fetch_value_calculations(page_opts, info) do
+    #   filters = info |> Map.get(:data_filters, %{}) |> Keyword.new()
+    #
+    #   FetchPage.run(%FetchPage{
+    #     queries: ValueFlows.ValueCalculation.Queries,
+    #     query: ValueFlows.ValueCalculation,
+    #     page_opts: page_opts,
+    #     cursor_fn: & &1.id,
+    #     base_filters: [
+    #       :default,
+    #       creator: GraphQL.current_user(info)
+    #     ],
+    #     data_filters: [filters ++ [paginate_id: page_opts]]
+    #   })
+    # end
 
     def value_action_edge(thing, opts, info) do
       thing

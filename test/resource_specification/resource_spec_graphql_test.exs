@@ -1,7 +1,7 @@
 defmodule ValueFlows.Knowledge.ResourceSpecification.GraphQLTest do
   use Bonfire.ValueFlows.DataCase, async: true
 
-  # import Bonfire.Common.Simulation
+  import Bonfire.Common.Simulation, only: [some: 2]
 
   import ValueFlows.Simulate
   import ValueFlows.Test.Faking
@@ -60,25 +60,30 @@ defmodule ValueFlows.Knowledge.ResourceSpecification.GraphQLTest do
     end
   end
 
-  describe "resourceSpecifications" do
-    test "returns a list of resourceSpecifications" do
-      # users = some_fake_agents!(3)
-      # # 9
-      # resource_specs = some_fake_resource_specifications!(3, users)
+  describe "resourceSpecifications connection" do
+    test "pages through the resource specifications that are not deleted, and counts them" do
+      user = fake_agent!()
+      specs = some(5, fn -> fake_resource_specification!(user) end)
+      # deleted
+      some(2, fn ->
+        spec = fake_resource_specification!(user)
+        {:ok, spec} = ResourceSpecifications.soft_delete(spec)
+        spec
+      end)
 
-      # root_page_test(%{
-      #   query: resource_specifications_query(),
-      #   connection: json_conn(),
-      #   return_key: :resource_specifications,
-      #   default_limit: 5,
-      #   total_count: 9,
-      #   data: order_follower_count(resource_specifications),
-      #   assert_fn: &assert_collection/2,
-      #   cursor_fn: Collections.test_cursor(:followers),
-      #   after: :collections_after,
-      #   before: :collections_before,
-      #   limit: :collections_limit
-      # })
+      assert_connection_paging(
+        user_conn(user),
+        "resourceSpecifications",
+        Enum.map(specs, & &1.id)
+      )
+    end
+
+    test "the old resourceSpecificationsPages field is gone" do
+      assert_old_field_gone(
+        user_conn(fake_agent!()),
+        "resourceSpecifications",
+        "resourceSpecificationsPages"
+      )
     end
   end
 

@@ -56,8 +56,7 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           resolve_type: &__MODULE__.resolve_context_type/2
         ],
         event_or_commitment: [
-          resolve_type:
-            &ValueFlows.Planning.Satisfaction.GraphQL.event_or_commitment_resolve_type/2
+          resolve_type: &ValueFlows.Planning.Satisfies.GraphQL.event_or_commitment_resolve_type/2
         ],
         person: agent_fields,
         organization: agent_fields,
@@ -159,7 +158,12 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
             resolve: &ValueFlows.Planning.Intent.GraphQL.fetch_output_of_edge/3
           ],
           satisfied_by: [
-            resolve: &ValueFlows.Planning.Intent.GraphQL.fetch_satisfied_by_edge/3
+            resolve: &ValueFlows.Planning.Satisfies.GraphQL.fetch_satisfied_by_edge/3
+          ]
+        },
+        agreement: %{
+          created: [
+            resolve: &ValueFlows.Util.GraphQL.fetch_created/3
           ]
         },
         commitment: %{
@@ -191,7 +195,7 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
             resolve: &effort_quantity_edge/3
           ],
           created: [
-            resolve: &ValueFlows.Planning.Commitment.GraphQL.fetch_created/3
+            resolve: &ValueFlows.Util.GraphQL.fetch_created/3
           ],
           in_scope_of: [
             resolve: &scope_edge/3
@@ -203,21 +207,7 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
             resolve: &tags_edges/3
           ],
           satisfies: [
-            resolve: &ValueFlows.Planning.Commitment.GraphQL.fetch_satisfies_edge/3
-          ]
-        },
-        satisfaction: %{
-          satisfies: [
-            resolve: &ValueFlows.Planning.Satisfaction.GraphQL.fetch_satisfies_edge/3
-          ],
-          satisfied_by: [
-            resolve: &ValueFlows.Planning.Satisfaction.GraphQL.fetch_satisfied_by_edge/3
-          ],
-          resource_quantity: [
-            resolve: &resource_quantity_edge/3
-          ],
-          effort_quantity: [
-            resolve: &effort_quantity_edge/3
+            resolve: &ValueFlows.Planning.Satisfies.GraphQL.fetch_satisfies_edge/3
           ]
         },
         claim: %{
@@ -250,6 +240,9 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           # ]
         },
         economic_event: %{
+          satisfies: [
+            resolve: &ValueFlows.Planning.Satisfies.GraphQL.fetch_satisfies_edge/3
+          ],
           canonical_url: [
             resolve: &CommonResolver.canonical_url_edge/3
           ],
@@ -472,9 +465,13 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           value_calculation: [
             resolve: &ValueFlows.ValueCalculation.GraphQL.value_calculation/2
           ],
-          value_calculations_pages: [
-            resolve: &ValueFlows.ValueCalculation.GraphQL.value_calculations/2
+          value_calculations: [
+            resolve: &ValueFlows.ValueCalculation.GraphQL.value_calculations_connection/2
           ],
+          # TODO: removed with the `valueCalculationsPages` field, which the `valueCalculations` connection replaces
+          # value_calculations_pages: [
+          #   resolve: &ValueFlows.ValueCalculation.GraphQL.value_calculations/2
+          # ],
 
           # Knowledge
           action: [
@@ -487,11 +484,13 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
             resolve: &ValueFlows.Knowledge.ResourceSpecification.GraphQL.resource_spec/2
           ],
           resource_specifications: [
-            resolve: &ValueFlows.Knowledge.ResourceSpecification.GraphQL.all_resource_specs/2
+            resolve:
+              &ValueFlows.Knowledge.ResourceSpecification.GraphQL.resource_specs_connection/2
           ],
-          resource_specifications_pages: [
-            resolve: &ValueFlows.Knowledge.ResourceSpecification.GraphQL.resource_specs/2
-          ],
+          # TODO: removed with the `resourceSpecificationsPages` field, which the `resourceSpecifications` connection replaces
+          # resource_specifications_pages: [
+          #   resolve: &ValueFlows.Knowledge.ResourceSpecification.GraphQL.resource_specs/2
+          # ],
           process_specification: [
             resolve: &ValueFlows.Knowledge.ProcessSpecification.GraphQL.process_spec/2
           ],
@@ -504,11 +503,12 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
             resolve: &ValueFlows.EconomicEvent.GraphQL.event/2
           ],
           economic_events: [
-            resolve: &ValueFlows.EconomicEvent.GraphQL.all_events/2
+            resolve: &ValueFlows.EconomicEvent.GraphQL.events_connection/2
           ],
-          economic_events_pages: [
-            resolve: &ValueFlows.EconomicEvent.GraphQL.events/2
-          ],
+          # TODO: removed with the `economicEventsPages` field, which the `economicEvents` connection replaces
+          # economic_events_pages: [
+          #   resolve: &ValueFlows.EconomicEvent.GraphQL.events/2
+          # ],
           economic_events_filtered: [
             resolve: &ValueFlows.EconomicEvent.GraphQL.events_filtered/2
           ],
@@ -516,11 +516,12 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
             resolve: &ValueFlows.EconomicResource.GraphQL.resource/2
           ],
           economic_resources: [
-            resolve: &ValueFlows.EconomicResource.GraphQL.all_resources/2
+            resolve: &ValueFlows.EconomicResource.GraphQL.resources_connection/2
           ],
-          economic_resources_pages: [
-            resolve: &ValueFlows.EconomicResource.GraphQL.resources/2
-          ],
+          # TODO: removed with the `economicResourcesPages` field, which the `economicResources` connection replaces
+          # economic_resources_pages: [
+          #   resolve: &ValueFlows.EconomicResource.GraphQL.resources/2
+          # ],
           economic_resources_filtered: [
             resolve: &ValueFlows.EconomicResource.GraphQL.resources_filtered/2
           ],
@@ -531,12 +532,13 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           ],
           processes: [
             meta: [public: true],
-            resolve: &ValueFlows.Process.GraphQL.all_processes/2
+            resolve: &ValueFlows.Process.GraphQL.processes_connection/2
           ],
-          processes_pages: [
-            meta: [public: true],
-            resolve: &ValueFlows.Process.GraphQL.processes/2
-          ],
+          # TODO: removed with the `processesPages` field, which the `processes` connection replaces
+          # processes_pages: [
+          #   meta: [public: true],
+          #   resolve: &ValueFlows.Process.GraphQL.processes/2
+          # ],
 
           # Planning
           intent: [
@@ -545,20 +547,29 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           ],
           intents: [
             meta: [public: true],
-            resolve: &ValueFlows.Planning.Intent.GraphQL.intents_filtered/2
+            resolve: &ValueFlows.Planning.Intent.GraphQL.intents_connection/2
           ],
-          intents_pages: [
+          offers: [
             meta: [public: true],
-            resolve: &ValueFlows.Planning.Intent.GraphQL.intents/2
+            resolve: &ValueFlows.Planning.Intent.GraphQL.offers_connection/2
           ],
-          offers_pages: [
+          needs: [
             meta: [public: true],
-            resolve: &ValueFlows.Planning.Intent.GraphQL.offers/2
+            resolve: &ValueFlows.Planning.Intent.GraphQL.needs_connection/2
           ],
-          needs_pages: [
-            meta: [public: true],
-            resolve: &ValueFlows.Planning.Intent.GraphQL.needs/2
-          ],
+          # TODO: removed with the `intentsPages`, `offersPages` and `needsPages` fields, which the `intents`, `offers` and `needs` connections replace
+          # intents_pages: [
+          #   meta: [public: true],
+          #   resolve: &ValueFlows.Planning.Intent.GraphQL.intents/2
+          # ],
+          # offers_pages: [
+          #   meta: [public: true],
+          #   resolve: &ValueFlows.Planning.Intent.GraphQL.offers/2
+          # ],
+          # needs_pages: [
+          #   meta: [public: true],
+          #   resolve: &ValueFlows.Planning.Intent.GraphQL.needs/2
+          # ],
           # intents_filtered: [
           #   resolve: &ValueFlows.Planning.Intent.GraphQL.intents_filtered/2
           # ],
@@ -568,11 +579,13 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           commitments: [
             resolve: &ValueFlows.Planning.Commitment.GraphQL.commitments_filtered/2
           ],
-          satisfaction: [
-            resolve: &ValueFlows.Planning.Satisfaction.GraphQL.satisfaction/2
+
+          # Agreement
+          agreement: [
+            resolve: &ValueFlows.Agreement.GraphQL.agreement/2
           ],
-          satisfactions: [
-            resolve: &ValueFlows.Planning.Satisfaction.GraphQL.satisfactions_filtered/2
+          agreements: [
+            resolve: &ValueFlows.Agreement.GraphQL.agreements_connection/2
           ],
 
           # Proposal
@@ -580,11 +593,12 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
             resolve: &ValueFlows.Proposal.GraphQL.proposal/2
           ],
           proposals: [
-            resolve: &ValueFlows.Proposal.GraphQL.all_proposals/2
+            resolve: &ValueFlows.Proposal.GraphQL.proposals_connection/2
           ],
-          proposals_pages: [
-            resolve: &ValueFlows.Proposal.GraphQL.proposals/2
-          ],
+          # TODO: removed with the `proposalsPages` field, which the `proposals` connection replaces
+          # proposals_pages: [
+          #   resolve: &ValueFlows.Proposal.GraphQL.proposals/2
+          # ],
           proposals_filtered: [
             resolve: &ValueFlows.Proposal.GraphQL.proposals_filtered/2
           ]
@@ -594,6 +608,9 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
 
         # start Mutation resolvers
         value_flows_mutation: %{
+          create_agreement: [
+            resolve: &ValueFlows.Agreement.GraphQL.create_agreement/2
+          ],
           create_commitment: [
             resolve: &ValueFlows.Planning.Commitment.GraphQL.create_commitment/2
           ],
@@ -611,15 +628,6 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           ],
           update_intent: [
             resolve: &ValueFlows.Planning.Intent.GraphQL.update_intent/2
-          ],
-          create_satisfaction: [
-            resolve: &ValueFlows.Planning.Satisfaction.GraphQL.create/2
-          ],
-          delete_satisfaction: [
-            resolve: &ValueFlows.Planning.Satisfaction.GraphQL.delete/2
-          ],
-          update_satisfaction: [
-            resolve: &ValueFlows.Planning.Satisfaction.GraphQL.update/2
           ],
           create_claim: [
             resolve: &ValueFlows.Claim.GraphQL.create_claim/2

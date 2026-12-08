@@ -150,50 +150,104 @@ defmodule ValueFlows.Proposal.GraphQLTest do
     end
   end
 
-  describe "proposalPages" do
-    # TODO: re-enable once GraphQL paging is refactored to vf-graphql's cursor connections
-    @tag :skip
-    test "fetches a page of proposals" do
-      user = fake_agent!()
-      proposals = some(5, fn -> fake_proposal!(user) end)
-      after_proposal = List.first(proposals)
+  describe "proposals connection" do
+    # a non-public boundary classifies the acting user as local or remote, which needs the user's `character: [:peered]` loaded by whoever binds the user, as the API does
+    defp fake_peered_agent!,
+      do: repo().preload(fake_agent!(), character: [:peered])
 
-      q = proposals_pages_query()
-      conn = user_conn(user)
-      vars = %{after: after_proposal.id, limit: 2}
+    defp fake_public_proposal!(user), do: fake_proposal!(user, %{to_boundaries: "public"})
 
-      assert %{"edges" => fetched} = grumble_post_key(q, conn, :proposalsPages, vars)
+    defp connection(conn, vars) do
+      assert %{"data" => %{"proposals" => connection}} =
+               gql_post_200(conn, %{query: proposals_connection_query(), variables: vars})
 
-      assert Enum.count(fetched) == 2
-      assert List.first(fetched)["id"] == after_proposal.id
+      connection
     end
 
-    # TODO: re-enable once GraphQL paging is refactored to vf-graphql's cursor connections
-    @tag :skip
-    test "fetches several pages of proposals" do
-      user = fake_agent!()
-      _proposals = some(6, fn -> fake_proposal!(user) end)
+    defp node_ids(%{"edges" => edges}), do: Enum.map(edges, & &1["node"]["id"])
 
-      q = proposals_pages_query()
+    test "first: 2 gives 2 edges, hasNextPage and a string endCursor" do
+      user = fake_peered_agent!()
+      _proposals = some(5, fn -> fake_public_proposal!(user) end)
+
+      assert %{"edges" => [%{"cursor" => cursor1}, _], "pageInfo" => page_info} =
+               connection(user_conn(user), %{first: 2})
+
+      assert is_binary(cursor1)
+
+      assert %{"hasNextPage" => true, "hasPreviousPage" => false, "endCursor" => end_cursor} =
+               page_info
+
+      assert is_binary(end_cursor)
+    end
+
+    test "after: endCursor gives the following items, without the cursor's item" do
+      user = fake_peered_agent!()
+      _proposals = some(5, fn -> fake_public_proposal!(user) end)
       conn = user_conn(user)
-      vars = %{limit: 2}
-      assert response = grumble_post_key(q, conn, :proposalsPages, vars)
 
-      assert %{
-               "edges" => fetched,
-               "totalCount" => 6,
-               "pageInfo" => %{"endCursor" => end_cursor, "hasNextPage" => true}
-             } = response
+      all_ids = node_ids(connection(conn, %{first: 10}))
+      assert length(all_ids) == 5, "control: all 5 are listed without a cursor"
 
-      assert Enum.count(fetched) == 2
+      page1 = connection(conn, %{first: 2})
+      assert node_ids(page1) == Enum.take(all_ids, 2)
 
-      after_cursor = List.first(end_cursor)
-      vars = %{after: after_cursor, limit: 4}
+      page2 = connection(conn, %{first: 2, after: page1["pageInfo"]["endCursor"]})
+      assert node_ids(page2) == Enum.slice(all_ids, 2, 2)
+      refute List.last(node_ids(page1)) in node_ids(page2)
+      assert page2["pageInfo"]["hasPreviousPage"] == true
+      assert page2["pageInfo"]["hasNextPage"] == true
 
-      assert %{"edges" => page2} = grumble_post_key(q, conn, :proposalsPages, vars)
+      page3 = connection(conn, %{first: 2, after: page2["pageInfo"]["endCursor"]})
+      assert node_ids(page3) == Enum.drop(all_ids, 4)
+      assert page3["pageInfo"]["hasNextPage"] == false
+    end
 
-      assert Enum.count(page2) == 4
-      # assert List.first(fetched)["id"] == after_cursor
+    test "last: 2 with before: pages back" do
+      user = fake_peered_agent!()
+      _proposals = some(5, fn -> fake_public_proposal!(user) end)
+      conn = user_conn(user)
+
+      all_ids = node_ids(connection(conn, %{first: 10}))
+
+      last_page =
+        connection(conn, %{
+          first: 2,
+          after: connection(conn, %{first: 4})["pageInfo"]["endCursor"]
+        })
+
+      assert node_ids(last_page) == Enum.drop(all_ids, 4), "control: the last item"
+
+      back = connection(conn, %{last: 2, before: hd(last_page["edges"])["cursor"]})
+      assert node_ids(back) == Enum.slice(all_ids, 2, 2)
+      assert back["pageInfo"]["hasPreviousPage"] == true
+      assert is_binary(back["pageInfo"]["startCursor"])
+    end
+
+    test "totalCount counts only the proposals the user may see" do
+      user = fake_peered_agent!()
+      other = fake_peered_agent!()
+      _visible = some(3, fn -> fake_public_proposal!(user) end)
+      mine_private = fake_proposal!(user, %{to_boundaries: "private"})
+      hidden = fake_proposal!(other, %{to_boundaries: "private"})
+
+      listed = connection(user_conn(user), %{first: 10})
+
+      assert listed["pageInfo"]["totalCount"] == 4,
+             "5 exist, the other user's private one is not counted"
+
+      assert mine_private.id in node_ids(listed)
+      refute hidden.id in node_ids(listed)
+
+      assert connection(user_conn(other), %{first: 1})["pageInfo"]["totalCount"] == 4,
+             "control: the other user sees the 3 public ones and its own, not the first user's private one"
+    end
+
+    test "the old proposalsPages field is gone" do
+      user = fake_peered_agent!()
+
+      assert %{"errors" => [_ | _]} =
+               gql_post_200(user_conn(user), %{query: proposals_pages_old_query()})
     end
   end
 

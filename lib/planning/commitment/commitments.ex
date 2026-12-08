@@ -36,7 +36,12 @@ defmodule ValueFlows.Planning.Commitment.Commitments do
       with {:ok, comm} <-
              Commitment.create_changeset(creator, attrs) |> repo().insert(),
            comm <- preload_all(%{comm | creator: creator}),
-           {:ok, comm} <- ValueFlows.Util.try_tag_thing(creator, comm, attrs) do
+           {:ok, comm} <- ValueFlows.Util.try_tag_thing(creator, comm, attrs),
+           # sets the boundaries (`to_boundaries`, default public), as for events
+           {:ok, _activity} <-
+             ValueFlows.Util.publish(creator, comm.action_id, %{comm | creator: creator},
+               attrs: attrs
+             ) do
         {:ok, comm}
       end
     end)
@@ -45,8 +50,9 @@ defmodule ValueFlows.Planning.Commitment.Commitments do
   @spec update(struct(), String.t(), attrs()) ::
           {:ok, Commitment.t()} | {:error, any()}
   def update(user, id, changes) when is_binary(id) do
+    # was `do_update(user, comm, changes)`, which skipped the edit check that the struct clause makes: reading a commitment is not the right to change it
     with {:ok, comm} <- by_id(id, user) do
-      do_update(user, comm, changes)
+      update(user, comm, changes)
     end
   end
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 defmodule ValueFlows.Test.Faking do
-  # import ExUnit.Assertions
+  import ExUnit.Assertions, only: [assert: 1, assert: 2, refute: 1, refute: 2]
 
   import Bonfire.API.GraphQL.Test.GraphQLAssertions
   import Bonfire.API.GraphQL.Test.GraphQLFields
@@ -354,32 +354,33 @@ defmodule ValueFlows.Test.Faking do
     gen_subquery(:id, :value_calculation, &value_calculation_fields/1, options)
   end
 
-  def value_calculations_pages_query(options \\ []) do
-    params =
-      [
-        value_calculations_after: list_type(:cursor),
-        value_calculations_before: list_type(:cursor),
-        value_calculations_limit: :int
-      ] ++ Keyword.get(options, :params, [])
-
-    gen_query(&value_calculations_pages_subquery/1, [
-      {:params, params} | options
-    ])
-  end
-
-  def value_calculations_pages_subquery(options \\ []) do
-    args = [
-      after: var(:value_calculations_after),
-      before: var(:value_calculations_before),
-      limit: var(:value_calculations_limit)
-    ]
-
-    page_subquery(
-      :value_calculations_pages,
-      &value_calculation_fields/1,
-      [{:args, args} | options]
-    )
-  end
+  # TODO: unused since the `valueCalculationsPages` field was replaced by the `valueCalculations` connection (see `connection_query/3`)
+  # def value_calculations_pages_query(options \\ []) do
+  #   params =
+  #     [
+  #       value_calculations_after: list_type(:cursor),
+  #       value_calculations_before: list_type(:cursor),
+  #       value_calculations_limit: :int
+  #     ] ++ Keyword.get(options, :params, [])
+  #
+  #   gen_query(&value_calculations_pages_subquery/1, [
+  #     {:params, params} | options
+  #   ])
+  # end
+  #
+  # def value_calculations_pages_subquery(options \\ []) do
+  #   args = [
+  #     after: var(:value_calculations_after),
+  #     before: var(:value_calculations_before),
+  #     limit: var(:value_calculations_limit)
+  #   ]
+  #
+  #   page_subquery(
+  #     :value_calculations_pages,
+  #     &value_calculation_fields/1,
+  #     [{:args, args} | options]
+  #   )
+  # end
 
   def create_value_calculation_mutation(options \\ []) do
     gen_mutation(
@@ -490,40 +491,41 @@ defmodule ValueFlows.Test.Faking do
     gen_query(:id, &intent_subquery/1, options)
   end
 
-  def intents_subquery(options \\ []) do
-    fields = Keyword.get(options, :fields, [])
-    fields = fields ++ intent_fields(fields)
-    field(:intents, [{:fields, fields} | options])
-  end
-
-  def intents_query(options \\ []) do
-    gen_query(&intents_subquery/1, options)
-  end
-
-  def intents_pages_subquery(options \\ []) do
-    args = [
-      after: var(:intents_after),
-      before: var(:intents_before),
-      limit: var(:intents_limit)
-    ]
-
-    page_subquery(
-      :intents_pages,
-      &intent_fields/1,
-      [{:args, args} | options]
-    )
-  end
-
-  def intents_pages_query(options \\ []) do
-    params =
-      [
-        intents_after: list_type(:cursor),
-        intents_before: list_type(:cursor),
-        intents_limit: :int
-      ] ++ Keyword.get(options, :params, [])
-
-    gen_query(&intents_pages_subquery/1, [{:params, params} | options])
-  end
+  # TODO: unused since the `intents` list and the `intentsPages` field were replaced by the `intents` connection (see `connection_query/3`)
+  # def intents_subquery(options \\ []) do
+  #   fields = Keyword.get(options, :fields, [])
+  #   fields = fields ++ intent_fields(fields)
+  #   field(:intents, [{:fields, fields} | options])
+  # end
+  #
+  # def intents_query(options \\ []) do
+  #   gen_query(&intents_subquery/1, options)
+  # end
+  #
+  # def intents_pages_subquery(options \\ []) do
+  #   args = [
+  #     after: var(:intents_after),
+  #     before: var(:intents_before),
+  #     limit: var(:intents_limit)
+  #   ]
+  #
+  #   page_subquery(
+  #     :intents_pages,
+  #     &intent_fields/1,
+  #     [{:args, args} | options]
+  #   )
+  # end
+  #
+  # def intents_pages_query(options \\ []) do
+  #   params =
+  #     [
+  #       intents_after: list_type(:cursor),
+  #       intents_before: list_type(:cursor),
+  #       intents_limit: :int
+  #     ] ++ Keyword.get(options, :params, [])
+  #
+  #   gen_query(&intents_pages_subquery/1, [{:params, params} | options])
+  # end
 
   def create_offer_mutation(options \\ []) do
     gen_mutation([intent: type!(:intent_create_params)], &create_offer_submutation/1, options)
@@ -578,29 +580,117 @@ defmodule ValueFlows.Test.Faking do
     gen_subquery(:id, :proposal, &proposal_fields/1, options)
   end
 
-  def proposals_pages_subquery(options \\ []) do
-    args = [
-      after: var(:after),
-      before: var(:before),
-      limit: var(:limit)
-    ]
+  # TODO: unused since the old `proposalsPages` field was replaced by the `proposals` connection
+  # def proposals_pages_subquery(options \\ []) do
+  #   args = [
+  #     after: var(:after),
+  #     before: var(:before),
+  #     limit: var(:limit)
+  #   ]
+  #
+  #   page_subquery(
+  #     :proposals_pages,
+  #     &proposal_fields/1,
+  #     [{:args, args} | options]
+  #   )
+  # end
+  #
+  # def proposals_pages_query(options \\ []) do
+  #   params =
+  #     [
+  #       after: list_type(:cursor),
+  #       before: list_type(:cursor),
+  #       limit: :int
+  #     ] ++ Keyword.get(options, :params, [])
+  #
+  #   gen_query(&proposals_pages_subquery/1, [{:params, params} | options])
+  # end
 
-    page_subquery(
-      :proposals_pages,
-      &proposal_fields/1,
-      [{:args, args} | options]
-    )
+  @doc """
+  A Relay connection query for the root field `field` (a camelCase string) in vf-graphql's shape, with the variables `first`, `after`, `last` and `before`. Post it with `gql_post_200(conn, %{query: query, variables: vars})`, or use `fetch_connection/4`.
+  """
+  def connection_query(field, node_fields \\ "id", extra_arg \\ nil) do
+    {extra_def, extra_pass} =
+      case extra_arg do
+        {name, type} -> {", $#{name}: #{type}", ", #{name}: $#{name}"}
+        nil -> {"", ""}
+      end
+
+    """
+    query test($first: Int, $after: String, $last: Int, $before: String#{extra_def}) {
+      #{field}(first: $first, after: $after, last: $last, before: $before#{extra_pass}) {
+        edges { cursor node { #{node_fields} } }
+        pageInfo { startCursor endCursor hasPreviousPage hasNextPage totalCount }
+      }
+    }
+    """
   end
 
-  def proposals_pages_query(options \\ []) do
-    params =
-      [
-        after: list_type(:cursor),
-        before: list_type(:cursor),
-        limit: :int
-      ] ++ Keyword.get(options, :params, [])
+  def proposals_connection_query(opts \\ []),
+    do: connection_query("proposals", Keyword.get(opts, :node_fields, "id name"))
 
-    gen_query(&proposals_pages_subquery/1, [{:params, params} | options])
+  @doc "Runs the Relay connection query for `field` and returns the connection (edges and pageInfo)."
+  def fetch_connection(conn, field, vars, node_fields \\ "id", extra_arg \\ nil) do
+    assert %{"data" => %{^field => connection}} =
+             Bonfire.ValueFlows.Test.ConnHelpers.gql_post_200(conn, %{
+               query: connection_query(field, node_fields, extra_arg),
+               variables: vars
+             })
+
+    connection
+  end
+
+  def connection_node_ids(%{"edges" => edges}), do: Enum.map(edges, & &1["node"]["id"])
+
+  @doc """
+  Asserts the Relay paging of the root connection `field` for `conn`'s user, which must be able to see exactly the items with `expected_ids` (at least 5 of them): `first: 2` gives 2 edges, `hasNextPage` and a string `endCursor`; `after: endCursor` gives the following items without the cursor's item; `totalCount` counts all of them. With the `:fetch` option (a function of the variables returning the connection) a field with more arguments, such as a filter, can be paged.
+  """
+  def assert_connection_paging(conn, field, expected_ids, opts \\ []) do
+    fetch = fn vars ->
+      case Keyword.get(opts, :fetch) do
+        nil -> fetch_connection(conn, field, vars)
+        fun -> fun.(vars)
+      end
+    end
+
+    all_ids = connection_node_ids(fetch.(%{first: 20}))
+    assert Enum.sort(all_ids) == Enum.sort(expected_ids)
+
+    page1 = fetch.(%{first: 2})
+    assert [%{"cursor" => cursor}, _] = page1["edges"]
+    assert is_binary(cursor)
+    assert %{"hasNextPage" => true, "endCursor" => end_cursor} = page1["pageInfo"]
+    assert is_binary(end_cursor)
+    assert connection_node_ids(page1) == Enum.take(all_ids, 2)
+
+    page2 = fetch.(%{first: 2, after: end_cursor})
+    assert connection_node_ids(page2) == Enum.slice(all_ids, 2, 2)
+    refute List.last(connection_node_ids(page1)) in connection_node_ids(page2)
+    assert page2["pageInfo"]["hasPreviousPage"] == true
+
+    assert fetch.(%{first: 1})["pageInfo"]["totalCount"] == length(expected_ids)
+  end
+
+  @doc "Asserts that the root query field `old_field` is gone, with positive controls that `field` and some other field are listed."
+  def assert_old_field_gone(conn, field, old_field) do
+    names = root_query_field_names(conn)
+    assert field in names, "control: the connection field is there"
+    assert "economicResourcesFiltered" in names, "control: other fields are listed"
+    refute old_field in names
+  end
+
+  @doc "The names of all the fields of the API's root query type, from introspection."
+  def root_query_field_names(conn) do
+    assert %{"data" => %{"__schema" => %{"queryType" => %{"fields" => fields}}}} =
+             Bonfire.ValueFlows.Test.ConnHelpers.gql_post_200(conn, %{
+               query: "{ __schema { queryType { fields { name } } } }"
+             })
+
+    Enum.map(fields, & &1["name"])
+  end
+
+  def proposals_pages_old_query do
+    "query test { proposalsPages(limit: 1) { totalCount } }"
   end
 
   def create_proposal_mutation(options \\ []) do
@@ -912,40 +1002,41 @@ defmodule ValueFlows.Test.Faking do
     )
   end
 
-  def processes_subquery(options \\ []) do
-    fields = Keyword.get(options, :fields, [])
-    fields = fields ++ process_fields(fields)
-    field(:processes, [{:fields, fields} | options])
-  end
-
-  def processes_query(options \\ []) do
-    gen_query(&processes_subquery/1, options)
-  end
-
-  def processes_pages_subquery(options \\ []) do
-    args = [
-      after: var(:processes_after),
-      before: var(:processes_before),
-      limit: var(:processes_limit)
-    ]
-
-    page_subquery(
-      :processes_pages,
-      &process_fields/1,
-      [{:args, args} | options]
-    )
-  end
-
-  def processes_pages_query(options \\ []) do
-    params =
-      [
-        processes_after: list_type(:cursor),
-        processes_before: list_type(:cursor),
-        processes_limit: :int
-      ] ++ Keyword.get(options, :params, [])
-
-    gen_query(&processes_pages_subquery/1, [{:params, params} | options])
-  end
+  # TODO: unused since the `processes` list and the `processesPages` field were replaced by the `processes` connection (see `connection_query/3`)
+  # def processes_subquery(options \\ []) do
+  #   fields = Keyword.get(options, :fields, [])
+  #   fields = fields ++ process_fields(fields)
+  #   field(:processes, [{:fields, fields} | options])
+  # end
+  #
+  # def processes_query(options \\ []) do
+  #   gen_query(&processes_subquery/1, options)
+  # end
+  #
+  # def processes_pages_subquery(options \\ []) do
+  #   args = [
+  #     after: var(:processes_after),
+  #     before: var(:processes_before),
+  #     limit: var(:processes_limit)
+  #   ]
+  #
+  #   page_subquery(
+  #     :processes_pages,
+  #     &process_fields/1,
+  #     [{:args, args} | options]
+  #   )
+  # end
+  #
+  # def processes_pages_query(options \\ []) do
+  #   params =
+  #     [
+  #       processes_after: list_type(:cursor),
+  #       processes_before: list_type(:cursor),
+  #       processes_limit: :int
+  #     ] ++ Keyword.get(options, :params, [])
+  #
+  #   gen_query(&processes_pages_subquery/1, [{:params, params} | options])
+  # end
 
   def create_process_mutation(options \\ []) do
     gen_mutation([process: type!(:process_create_params)], &create_process_submutation/1, options)
@@ -1005,40 +1096,41 @@ defmodule ValueFlows.Test.Faking do
     gen_subquery(:id, :economic_event, &economic_event_fields/1, options)
   end
 
-  def economic_events_subquery(options \\ []) do
-    fields = Keyword.get(options, :fields, [])
-    fields = fields ++ economic_event_fields(fields)
-    field(:economic_events, [{:fields, fields} | options])
-  end
-
-  def economic_events_query(options \\ []) do
-    gen_query(&economic_events_subquery/1, options)
-  end
-
-  def economic_events_pages_subquery(options \\ []) do
-    args = [
-      after: var(:economic_events_after),
-      before: var(:economic_events_before),
-      limit: var(:economic_events_limit)
-    ]
-
-    page_subquery(
-      :economic_events_pages,
-      &economic_event_fields/1,
-      [{:args, args} | options]
-    )
-  end
-
-  def economic_events_pages_query(options \\ []) do
-    params =
-      [
-        economic_events_after: list_type(:cursor),
-        economic_events_before: list_type(:cursor),
-        economic_events_limit: :int
-      ] ++ Keyword.get(options, :params, [])
-
-    gen_query(&economic_events_pages_subquery/1, [{:params, params} | options])
-  end
+  # TODO: unused since the `economicEvents` list and the `economicEventsPages` field were replaced by the `economicEvents` connection (see `connection_query/3`)
+  # def economic_events_subquery(options \\ []) do
+  #   fields = Keyword.get(options, :fields, [])
+  #   fields = fields ++ economic_event_fields(fields)
+  #   field(:economic_events, [{:fields, fields} | options])
+  # end
+  #
+  # def economic_events_query(options \\ []) do
+  #   gen_query(&economic_events_subquery/1, options)
+  # end
+  #
+  # def economic_events_pages_subquery(options \\ []) do
+  #   args = [
+  #     after: var(:economic_events_after),
+  #     before: var(:economic_events_before),
+  #     limit: var(:economic_events_limit)
+  #   ]
+  #
+  #   page_subquery(
+  #     :economic_events_pages,
+  #     &economic_event_fields/1,
+  #     [{:args, args} | options]
+  #   )
+  # end
+  #
+  # def economic_events_pages_query(options \\ []) do
+  #   params =
+  #     [
+  #       economic_events_after: list_type(:cursor),
+  #       economic_events_before: list_type(:cursor),
+  #       economic_events_limit: :int
+  #     ] ++ Keyword.get(options, :params, [])
+  #
+  #   gen_query(&economic_events_pages_subquery/1, [{:params, params} | options])
+  # end
 
   def create_economic_event_mutation(options \\ []) do
     # event without any new resource
@@ -1154,40 +1246,41 @@ defmodule ValueFlows.Test.Faking do
     gen_subquery(:id, :economic_resource, &economic_resource_fields/1, options)
   end
 
-  def economic_resources_subquery(options \\ []) do
-    fields = Keyword.get(options, :fields, [])
-    fields = fields ++ economic_resource_fields(fields)
-    field(:economic_resources, [{:fields, fields} | options])
-  end
-
-  def economic_resources_query(options \\ []) do
-    gen_query(&economic_resources_subquery/1, options)
-  end
-
-  def economic_resources_pages_subquery(options \\ []) do
-    args = [
-      after: var(:economic_resources_after),
-      before: var(:economic_resources_before),
-      limit: var(:economic_resources_limit)
-    ]
-
-    page_subquery(
-      :economic_resources_pages,
-      &economic_resource_fields/1,
-      [{:args, args} | options]
-    )
-  end
-
-  def economic_resources_pages_query(options \\ []) do
-    params =
-      [
-        economic_resources_after: list_type(:cursor),
-        economic_resources_before: list_type(:cursor),
-        economic_resources_limit: :int
-      ] ++ Keyword.get(options, :params, [])
-
-    gen_query(&economic_resources_pages_subquery/1, [
-      {:params, params} | options
-    ])
-  end
+  # TODO: unused since the `economicResources` list and the `economicResourcesPages` field were replaced by the `economicResources` connection (see `connection_query/2`)
+  # def economic_resources_subquery(options \\ []) do
+  #   fields = Keyword.get(options, :fields, [])
+  #   fields = fields ++ economic_resource_fields(fields)
+  #   field(:economic_resources, [{:fields, fields} | options])
+  # end
+  #
+  # def economic_resources_query(options \\ []) do
+  #   gen_query(&economic_resources_subquery/1, options)
+  # end
+  #
+  # def economic_resources_pages_subquery(options \\ []) do
+  #   args = [
+  #     after: var(:economic_resources_after),
+  #     before: var(:economic_resources_before),
+  #     limit: var(:economic_resources_limit)
+  #   ]
+  #
+  #   page_subquery(
+  #     :economic_resources_pages,
+  #     &economic_resource_fields/1,
+  #     [{:args, args} | options]
+  #   )
+  # end
+  #
+  # def economic_resources_pages_query(options \\ []) do
+  #   params =
+  #     [
+  #       economic_resources_after: list_type(:cursor),
+  #       economic_resources_before: list_type(:cursor),
+  #       economic_resources_limit: :int
+  #     ] ++ Keyword.get(options, :params, [])
+  #
+  #   gen_query(&economic_resources_pages_subquery/1, [
+  #     {:params, params} | options
+  #   ])
+  # end
 end

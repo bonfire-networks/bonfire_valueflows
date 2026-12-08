@@ -149,8 +149,8 @@ defmodule ValueFlows.EconomicEvent.EventsGraphQLTest do
     end
   end
 
-  describe "EconomicEvents" do
-    test "return a list of economicEvents" do
+  describe "economicEvents connection" do
+    test "pages through the events that are not deleted, and counts them" do
       user = fake_agent!()
 
       events =
@@ -166,39 +166,23 @@ defmodule ValueFlows.EconomicEvent.EventsGraphQLTest do
         event
       end)
 
-      q = economic_events_query()
-      conn = user_conn(user)
-
-      assert fetched_economic_events = grumble_post_key(q, conn, :economic_events, %{})
-
-      assert Enum.count(events) == Enum.count(fetched_economic_events)
+      assert_connection_paging(user_conn(user), "economicEvents", Enum.map(events, & &1.id))
     end
-  end
 
-  describe "EconomicEventsPages" do
-    test "fetches all items that are not deleted" do
-      user = fake_agent!()
+    test "the old economicEventsPages field is gone" do
+      assert_old_field_gone(user_conn(fake_agent!()), "economicEvents", "economicEventsPages")
+    end
 
-      events =
-        some(5, fn ->
-          fake_economic_event!(user)
-        end)
+    test "lists and counts only the events the user may see" do
+      user = repo().preload(fake_agent!(), character: [:peered])
+      other = repo().preload(fake_agent!(), character: [:peered])
+      mine = fake_economic_event!(user, %{to_boundaries: "private"})
+      hidden = fake_economic_event!(other, %{to_boundaries: "private"})
 
-      after_event = List.first(events)
-      # deleted
-      some(2, fn ->
-        event = fake_economic_event!(user)
-
-        {:ok, event} = EconomicEvents.soft_delete(event)
-        event
-      end)
-
-      q = economic_events_pages_query()
-      conn = user_conn(user)
-      vars = %{after: after_event.id, limit: 2}
-      assert page = grumble_post_key(q, conn, :economic_events_pages, vars)
-      assert Enum.count(events) == page["totalCount"]
-      assert List.first(page["edges"])["id"] == after_event.id
+      listed = fetch_connection(user_conn(user), "economicEvents", %{first: 10})
+      assert mine.id in connection_node_ids(listed)
+      refute hidden.id in connection_node_ids(listed)
+      assert listed["pageInfo"]["totalCount"] == 1
     end
   end
 

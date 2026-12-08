@@ -11,7 +11,7 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
     alias Bonfire.API.GraphQL.ResolveField
     # ResolvePage,
     alias Bonfire.API.GraphQL.ResolvePages
-    alias Bonfire.API.GraphQL.ResolveRootPage
+    # alias Bonfire.API.GraphQL.ResolveRootPage
     alias Bonfire.API.GraphQL.FetchPage
 
     # FetchPages,
@@ -49,22 +49,30 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
       })
     end
 
-    def resources(page_opts, info) do
-      ResolveRootPage.run(%ResolveRootPage{
-        module: __MODULE__,
-        fetcher: :fetch_resources,
-        page_opts: page_opts,
-        info: info,
-        # popularity
-        cursor_validators: [
-          &(is_integer(&1) and &1 >= 0),
-          &Needle.UID.cast/1
-        ]
-      })
-    end
+    # TODO: unused since the `economicResourcesPages` field was replaced by the `economicResources` connection
+    # def resources(page_opts, info) do
+    #   ResolveRootPage.run(%ResolveRootPage{
+    #     module: __MODULE__,
+    #     fetcher: :fetch_resources,
+    #     page_opts: page_opts,
+    #     info: info,
+    #     # popularity
+    #     cursor_validators: [
+    #       &(is_integer(&1) and &1 >= 0),
+    #       &Needle.UID.cast/1
+    #     ]
+    #   })
+    # end
 
-    def all_resources(_, _) do
-      EconomicResources.many([:default])
+    # TODO: unused since the `economicResources(start, limit)` list was replaced by the `economicResources` connection
+    # def all_resources(_, _) do
+    #   EconomicResources.many([:default])
+    # end
+
+    @doc "Resolves the `economicResources` Relay connection: one query per page, plus a count only when `pageInfo.totalCount` is requested. Only resources the user may see are listed and counted."
+    def resources_connection(args, info) do
+      Queries.query(EconomicResource, [:default, user: GraphQL.current_user(info)])
+      |> GraphQL.Pagination.connection_paginate_with_count(args, info)
     end
 
     def track(%{id: id} = _resource, attrs, info) do
@@ -366,22 +374,23 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
       })
     end
 
-    def fetch_resources(page_opts, info) do
-      FetchPage.run(%FetchPage{
-        queries: ValueFlows.EconomicResource.Queries,
-        query: ValueFlows.EconomicResource,
-        # preload: [:primary_accountable, :receiver, :tags],
-        cursor_fn: & &1.id,
-        page_opts: page_opts,
-        base_filters: [
-          :default,
-          # preload: [:primary_accountable, :receiver, :tags],
-          user: GraphQL.current_user(info)
-        ]
-
-        # data_filters: [page: [desc: [followers: page_opts]]],
-      })
-    end
+    # TODO: unused since the `economicResourcesPages` field was replaced by the `economicResources` connection
+    # def fetch_resources(page_opts, info) do
+    #   FetchPage.run(%FetchPage{
+    #     queries: ValueFlows.EconomicResource.Queries,
+    #     query: ValueFlows.EconomicResource,
+    #     # preload: [:primary_accountable, :receiver, :tags],
+    #     cursor_fn: & &1.id,
+    #     page_opts: page_opts,
+    #     base_filters: [
+    #       :default,
+    #       # preload: [:primary_accountable, :receiver, :tags],
+    #       user: GraphQL.current_user(info)
+    #     ]
+    #
+    #     # data_filters: [page: [desc: [followers: page_opts]]],
+    #   })
+    # end
 
     def fetch_primary_accountable_edge(%{primary_accountable_id: id}, _, info)
         when not is_nil(id) do
