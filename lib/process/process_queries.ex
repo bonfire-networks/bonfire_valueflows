@@ -212,6 +212,21 @@ defmodule ValueFlows.Process.Queries do
     filter(q, {:tag_ids, [id]})
   end
 
+  def filter(q, {:search, text}) when is_binary(text) do
+    where(q, [process: c], ilike(c.name, ^"%#{text}%") or ilike(c.note, ^"%#{text}%"))
+  end
+
+  def filter(q, {:status, :open}), do: where(q, [process: c], c.finished == false)
+  def filter(q, {:status, :closed}), do: where(q, [process: c], c.finished == true)
+
+  def filter(q, {:start_date, start_date}) do
+    where(q, [process: c], c.has_beginning >= ^start_date)
+  end
+
+  def filter(q, {:end_date, end_date}) do
+    where(q, [process: c], c.has_end < ^end_date)
+  end
+
   ## by ordering
 
   def filter(q, {:order, :id}) do

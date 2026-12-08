@@ -46,14 +46,12 @@ defmodule ValueFlows.Proposal.GraphQLTest do
           eligible_location_id: location.id
         })
 
-      intent = fake_intent!(user)
-
       some(5, fn ->
-        fake_proposed_intent!(proposal, intent)
+        fake_publishes!(user, proposal, fake_intent!(user))
       end)
 
       some(5, fn ->
-        fake_proposed_to!(fake_agent!(), proposal)
+        fake_proposed_to!(user, proposal, fake_agent!())
       end)
 
       assert proposal_queried =
@@ -70,30 +68,69 @@ defmodule ValueFlows.Proposal.GraphQLTest do
     end
   end
 
-  describe "proposal.publishes" do
-    test "fetches all proposed intents for a proposal" do
+  describe "proposal.publishes and proposal.reciprocal" do
+    test "fetches the intents a proposal publishes and its reciprocal ones, each on its own field" do
       user = fake_agent!()
       proposal = fake_proposal!(user)
-      intent = fake_intent!(user)
+      seats = some(5, fn -> fake_publishes!(user, proposal, fake_intent!(user)) end)
+      price = fake_publishes!(user, proposal, fake_intent!(user), true)
 
-      some(5, fn ->
-        fake_proposed_intent!(proposal, intent)
-      end)
-
-      q = proposal_query(fields: [publishes: [:id]])
+      q = proposal_query(fields: [publishes: [:id], reciprocal: [:id]])
       conn = user_conn(user)
       assert proposal = grumble_post_key(q, conn, :proposal, %{id: proposal.id})
-      assert Enum.count(proposal["publishes"]) == 5
+
+      assert Enum.sort(Enum.map(proposal["publishes"], & &1["id"])) ==
+               Enum.sort(Enum.map(seats, & &1.intent_id))
+
+      assert Enum.map(proposal["reciprocal"], & &1["id"]) == [price.intent_id]
+    end
+
+    test "createProposal sets both lists from intent ids" do
+      user = fake_agent!()
+      seat = fake_intent!(user)
+      price = fake_intent!(user)
+
+      q = create_proposal_mutation(fields: [publishes: [:id], reciprocal: [:id]])
+      vars = %{proposal: proposal_input(%{"publishes" => [seat.id], "reciprocal" => [price.id]})}
+
+      assert proposal = grumble_post_key(q, user_conn(user), :create_proposal, vars)["proposal"]
+      assert Enum.map(proposal["publishes"], & &1["id"]) == [seat.id]
+      assert Enum.map(proposal["reciprocal"], & &1["id"]) == [price.id]
+    end
+
+    test "createProposal with an intent that does not exist is refused and stores no link" do
+      user = fake_agent!()
+      q = create_proposal_mutation(fields: [publishes: [:id]])
+      vars = %{proposal: proposal_input(%{"publishes" => [Needle.UID.generate()]})}
+
+      assert [_ | _] = grumble_post_errors(q, user_conn(user), vars)
+    end
+
+    test "updateProposal replaces a list, and leaves the other when it is not given" do
+      user = fake_agent!()
+      proposal = fake_proposal!(user)
+      old_seat = fake_publishes!(user, proposal, fake_intent!(user))
+      price = fake_publishes!(user, proposal, fake_intent!(user), true)
+      new_seat = fake_intent!(user)
+
+      q = update_proposal_mutation(fields: [publishes: [:id], reciprocal: [:id]])
+
+      vars = %{
+        proposal: update_proposal_input(%{"id" => proposal.id, "publishes" => [new_seat.id]})
+      }
+
+      assert updated = grumble_post_key(q, user_conn(user), :update_proposal, vars)["proposal"]
+      assert Enum.map(updated["publishes"], & &1["id"]) == [new_seat.id]
+      refute old_seat.intent_id in Enum.map(updated["publishes"], & &1["id"])
+      assert Enum.map(updated["reciprocal"], & &1["id"]) == [price.intent_id]
     end
   end
 
   describe "proposal.publishes.publishedIn" do
-    test "lists the proposals for a proposed intent" do
+    test "lists the proposals an intent is published in" do
       user = fake_agent!()
       proposal = fake_proposal!(user)
-      intent = fake_intent!(user)
-
-      some(5, fn -> fake_proposed_intent!(proposal, intent) end)
+      fake_publishes!(user, proposal, fake_intent!(user))
 
       q =
         proposal_query(
@@ -104,23 +141,7 @@ defmodule ValueFlows.Proposal.GraphQLTest do
 
       conn = user_conn(user)
       assert fetched = grumble_post_key(q, conn, :proposal, %{id: proposal.id})
-      assert_proposal(proposal, fetched)
-    end
-  end
-
-  describe "proposal.publishedTo" do
-    test "fetches all proposed to items for a proposal" do
-      user = fake_agent!()
-      proposal = fake_proposal!(user)
-
-      some(5, fn ->
-        fake_proposed_to!(fake_agent!(), proposal)
-      end)
-
-      q = proposal_query(fields: [published_to: [:id]])
-      conn = user_conn(user)
-      assert proposal = grumble_post_key(q, conn, :proposal, %{id: proposal.id})
-      assert Enum.count(proposal["publishedTo"]) == 5
+      assert_proposal(proposal, hd(hd(fetched["publishes"])["publishedIn"]))
     end
   end
 
@@ -241,6 +262,73 @@ defmodule ValueFlows.Proposal.GraphQLTest do
 
       assert connection(user_conn(other), %{first: 1})["pageInfo"]["totalCount"] == 4,
              "control: the other user sees the 3 public ones and its own, not the first user's private one"
+    end
+
+    test "the vf-graphql filter params narrow the connection, which still pages and counts" do
+      user = fake_peered_agent!()
+      scope = fake_agent!()
+      conn = user_conn(user)
+
+      scoped =
+        some(5, fn ->
+          fake_proposal!(user, %{to_boundaries: "public", in_scope_of: [scope.id]}).id
+        end)
+
+      _unscoped = fake_public_proposal!(user)
+
+      fetch = fn vars ->
+        fetch_connection(
+          conn,
+          "proposals",
+          Map.put(vars, :filter, %{inScopeOf: [scope.id]}),
+          "id",
+          {"filter", "ProposalFilterParams"}
+        )
+      end
+
+      assert_connection_paging(conn, "proposals", scoped, fetch: fetch)
+    end
+
+    test "active narrows the connection to the proposals that have not ended" do
+      user = fake_peered_agent!()
+      conn = user_conn(user)
+      current = fake_public_proposal!(user)
+      ended = fake_proposal!(user, %{to_boundaries: "public", has_end: past_datetime()})
+
+      ids = fn active ->
+        conn
+        |> fetch_connection(
+          "proposals",
+          %{first: 20, filter: %{active: active}},
+          "id",
+          {"filter", "ProposalFilterParams"}
+        )
+        |> connection_node_ids()
+      end
+
+      assert ids.(true) == [current.id]
+      assert ids.(false) == [ended.id]
+    end
+
+    test "an agent's proposals edge takes agentProposalSearchParams" do
+      user = fake_peered_agent!()
+      conn = user_conn(user)
+      tomatoes = fake_proposal!(user, %{to_boundaries: "public", name: "tomato swap"})
+      _onions = fake_proposal!(user, %{to_boundaries: "public", name: "onion swap"})
+
+      query = """
+      query test($id: ID!, $filter: agentProposalSearchParams) {
+        person(id: $id) { proposals(filter: $filter) { id } }
+      }
+      """
+
+      assert %{"data" => %{"person" => %{"proposals" => proposals}}} =
+               gql_post_200(conn, %{
+                 query: query,
+                 variables: %{id: user.id, filter: %{searchString: "tomato"}}
+               })
+
+      assert Enum.map(proposals, & &1["id"]) == [tomatoes.id]
     end
 
     test "the old proposalsPages field is gone" do

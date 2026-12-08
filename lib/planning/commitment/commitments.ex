@@ -10,6 +10,8 @@ defmodule ValueFlows.Planning.Commitment.Commitments do
 
   @typep attrs :: Commitment.attrs()
 
+  @agreement_links [:clause_of, :reciprocal_clause_of]
+
   def one(filters),
     do: repo().single(Queries.query(filters))
 
@@ -30,8 +32,12 @@ defmodule ValueFlows.Planning.Commitment.Commitments do
   @spec create(any(), attrs()) ::
           {:ok, Commitment.t()} | {:error, Changeset.t()}
   def create(creator, attrs) when is_map(attrs) do
-    attrs = prep_attrs(attrs, creator)
+    with :ok <- ValueFlows.Agreements.validate_links(creator, attrs, @agreement_links) do
+      do_create(creator, prep_attrs(attrs, creator))
+    end
+  end
 
+  defp do_create(creator, attrs) do
     repo().transact_with(fn ->
       with {:ok, comm} <-
              Commitment.create_changeset(creator, attrs) |> repo().insert(),
@@ -61,7 +67,8 @@ defmodule ValueFlows.Planning.Commitment.Commitments do
   def update(user, comm, changes) do
     import ValueFlows.Util, only: [can?: 2]
 
-    with :ok <- can?(user, comm) do
+    with :ok <- can?(user, comm),
+         :ok <- ValueFlows.Agreements.validate_links(user, changes, @agreement_links) do
       do_update(user, comm, changes)
     end
   end
@@ -137,6 +144,9 @@ defmodule ValueFlows.Planning.Commitment.Commitments do
       attrs |> Map.get(:in_scope_of) |> maybe(&List.first/1)
     )
     |> Enums.maybe_put(:at_location_id, Enums.attr_get_id(attrs, :at_location))
+    |> Enums.maybe_put(:stage_id, Enums.attr_get_id(attrs, :stage))
+    |> Enums.maybe_put(:clause_of_id, Enums.attr_get_id(attrs, :clause_of))
+    |> Enums.maybe_put(:reciprocal_clause_of_id, Enums.attr_get_id(attrs, :reciprocal_clause_of))
     |> ValueFlows.Util.parse_measurement_attrs(creator)
   end
 end

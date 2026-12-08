@@ -144,6 +144,12 @@ defmodule ValueFlows.EconomicEvent.Queries do
     where(q, [event: c], c.id in ^ids)
   end
 
+  def filter(q, {:realization_of_id, id}) when is_binary(id),
+    do: where(q, [event: c], c.realization_of_id == ^id)
+
+  def filter(q, {:reciprocal_realization_of_id, id}) when is_binary(id),
+    do: where(q, [event: c], c.reciprocal_realization_of_id == ^id)
+
   def filter(q, {:triggered_by_id, id}) when is_binary(id) do
     where(q, [event: c], c.triggered_by_id == ^id)
   end
@@ -281,6 +287,35 @@ defmodule ValueFlows.EconomicEvent.Queries do
 
   def filter(q, {:input_of_id, id}) when is_binary(id) do
     where(q, [event: c], c.input_of_id == ^id)
+  end
+
+  # the events that fulfill no commitment
+  def filter(q, :unplanned) do
+    where(
+      q,
+      [event: c],
+      not exists(from(l in "vf_fulfills", where: l.event_id == parent_as(:event).id, select: 1))
+    )
+  end
+
+  def filter(q, {:search, text}) when is_binary(text) do
+    where(q, [event: c], ilike(c.note, ^"%#{text}%"))
+  end
+
+  def filter(q, {:start_date, start_date}) do
+    where(
+      q,
+      [event: c],
+      c.has_point_in_time >= ^start_date or c.has_beginning >= ^start_date
+    )
+  end
+
+  def filter(q, {:end_date, end_date}) do
+    where(
+      q,
+      [event: c],
+      c.has_point_in_time < ^end_date or c.has_end < ^end_date
+    )
   end
 
   # def filter(q, {:calculated_using_id, id}) when is_binary(id) do

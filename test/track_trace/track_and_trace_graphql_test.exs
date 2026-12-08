@@ -61,7 +61,7 @@ defmodule ValueFlows.TrackAndTraceGraphQLTest do
                 }
                 ... on Process {
                   id
-                  trace {
+                  previous {
                     __typename
                     ... on EconomicEvent {
                       id
@@ -104,12 +104,12 @@ defmodule ValueFlows.TrackAndTraceGraphQLTest do
       assert hd(hd(result["economicResource"]["trace"])["trace"])["id"] ==
                process.id
 
-      assert hd(hd(hd(result["economicResource"]["trace"])["trace"])["trace"])[
+      assert hd(hd(hd(result["economicResource"]["trace"])["trace"])["previous"])[
                "id"
              ] == input_event.id
 
       assert hd(
-               hd(hd(hd(result["economicResource"]["trace"])["trace"])["trace"])[
+               hd(hd(hd(result["economicResource"]["trace"])["trace"])["previous"])[
                  "trace"
                ]
              )["__typename"] == "EconomicResource"
@@ -166,7 +166,7 @@ defmodule ValueFlows.TrackAndTraceGraphQLTest do
                 }
                 ... on Process {
                   id
-                  track {
+                  next {
                     __typename
                     ... on EconomicEvent {
                       id
@@ -210,12 +210,12 @@ defmodule ValueFlows.TrackAndTraceGraphQLTest do
       assert hd(hd(result["economicResource"]["track"])["track"])["id"] ==
                process.id
 
-      assert hd(hd(hd(result["economicResource"]["track"])["track"])["track"])[
+      assert hd(hd(hd(result["economicResource"]["track"])["track"])["next"])[
                "id"
              ] == output_event.id
 
       assert hd(
-               hd(hd(hd(result["economicResource"]["track"])["track"])["track"])[
+               hd(hd(hd(result["economicResource"]["track"])["track"])["next"])[
                  "track"
                ]
              )["__typename"] == "EconomicResource"

@@ -181,7 +181,72 @@ defmodule ValueFlows.EconomicEvent.EventsResourcesGraphQLTest do
              ] ==
                resource_inventoried_as.accounting_quantity.has_numerical_value
                |> Decimal.add(42)
-               |> Decimal.to_float()
+               |> Decimal.to_string()
+    end
+
+    test "a quantity given as a decimal string is read back exactly, with all its digits" do
+      user = fake_agent!()
+      unit = maybe_fake_unit(user)
+
+      resource_inventoried_as = fake_economic_resource!(user, %{}, unit)
+
+      q =
+        create_economic_event_mutation(
+          fields: [
+            :id,
+            resource_quantity: [:has_numerical_value]
+          ]
+        )
+
+      vars = %{
+        event:
+          economic_event_input(%{
+            "action" => "raise",
+            "resourceQuantity" =>
+              Bonfire.Quantify.Simulate.measure_input(unit, %{
+                "hasNumericalValue" => "12345678901234567.89"
+              }),
+            "resourceInventoriedAs" => resource_inventoried_as.id
+          })
+      }
+
+      assert response =
+               grumble_post_key(q, user_conn(user), :create_economic_event, vars, "test", @debug)
+
+      assert response["economicEvent"]["resourceQuantity"]["hasNumericalValue"] ==
+               "12345678901234567.89"
+    end
+
+    test "a quantity given as an integer is still accepted, and read back as a string" do
+      user = fake_agent!()
+      unit = maybe_fake_unit(user)
+
+      resource_inventoried_as = fake_economic_resource!(user, %{}, unit)
+
+      q =
+        create_economic_event_mutation(
+          fields: [
+            :id,
+            resource_quantity: [:has_numerical_value]
+          ]
+        )
+
+      vars = %{
+        event:
+          economic_event_input(%{
+            "action" => "raise",
+            "resourceQuantity" =>
+              Bonfire.Quantify.Simulate.measure_input(unit, %{
+                "hasNumericalValue" => 7
+              }),
+            "resourceInventoriedAs" => resource_inventoried_as.id
+          })
+      }
+
+      assert response =
+               grumble_post_key(q, user_conn(user), :create_economic_event, vars, "test", @debug)
+
+      assert response["economicEvent"]["resourceQuantity"]["hasNumericalValue"] == "7"
     end
 
     test "decrement an existing resource" do
@@ -235,7 +300,7 @@ defmodule ValueFlows.EconomicEvent.EventsResourcesGraphQLTest do
              ] ==
                resource_inventoried_as.accounting_quantity.has_numerical_value
                |> Decimal.sub(42)
-               |> Decimal.to_float()
+               |> Decimal.to_string()
     end
 
     test "fails if trying to increment a resource with a different unit" do
@@ -329,14 +394,14 @@ defmodule ValueFlows.EconomicEvent.EventsResourcesGraphQLTest do
              ] ==
                resource_inventoried_as.accounting_quantity.has_numerical_value
                |> Decimal.sub(42)
-               |> Decimal.to_float()
+               |> Decimal.to_string()
 
       assert event["toResourceInventoriedAs"]["accountingQuantity"][
                "hasNumericalValue"
              ] ==
                to_resource_inventoried_as.accounting_quantity.has_numerical_value
                |> Decimal.add(42)
-               |> Decimal.to_float()
+               |> Decimal.to_string()
     end
 
     test "create an economic resource produced by an economic event, and then transfer part of it" do
@@ -453,16 +518,16 @@ defmodule ValueFlows.EconomicEvent.EventsResourcesGraphQLTest do
       assert_economic_event(event_b)
 
       assert resource_a_updated["onhandQuantity"]["hasNumericalValue"] ==
-               8
+               "8"
 
       assert resource_a_updated["accountingQuantity"]["hasNumericalValue"] ==
-               8
+               "8"
 
       assert resource_b["onhandQuantity"]["hasNumericalValue"] ==
-               2
+               "2"
 
       assert resource_b["accountingQuantity"]["hasNumericalValue"] ==
-               2
+               "2"
     end
 
     test "create an economic event that consumes an existing resource" do
@@ -516,7 +581,7 @@ defmodule ValueFlows.EconomicEvent.EventsResourcesGraphQLTest do
              ] ==
                resource_inventoried_as.accounting_quantity.has_numerical_value
                |> Decimal.sub(42)
-               |> Decimal.to_float()
+               |> Decimal.to_string()
     end
 
     test "fails if the economic event consumes an economic resource that does not exist" do
@@ -618,14 +683,14 @@ defmodule ValueFlows.EconomicEvent.EventsResourcesGraphQLTest do
              ] ==
                resource_inventoried_as.accounting_quantity.has_numerical_value
                |> Decimal.sub(42)
-               |> Decimal.to_float()
+               |> Decimal.to_string()
 
       assert event["toResourceInventoriedAs"]["accountingQuantity"][
                "hasNumericalValue"
              ] ==
                to_resource_inventoried_as.accounting_quantity.has_numerical_value
                |> Decimal.add(42)
-               |> Decimal.to_float()
+               |> Decimal.to_string()
 
       assert event["toResourceInventoriedAs"]["primaryAccountable"]["id"] ==
                bob.id
@@ -725,7 +790,7 @@ defmodule ValueFlows.EconomicEvent.EventsResourcesGraphQLTest do
       vars = %{
         event:
           economic_event_input(%{
-            "action" => "transfer-custody",
+            "action" => "transferCustody",
             "resourceQuantity" =>
               Bonfire.Quantify.Simulate.measure_input(unit, %{
                 "hasNumericalValue" => 42

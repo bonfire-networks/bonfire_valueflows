@@ -1,3 +1,5 @@
+# Kept only so that the migrations creating and dropping `vf_proposed_intent` can run (they read its table id); its context, queries and GraphQL modules are commented out because `ValueFlows.Proposal.Publishes` replaces the class.
+# TODO: delete this module once no instance needs the old migrations.
 defmodule ValueFlows.Proposal.ProposedIntent do
   # use Bonfire.Common.Repo.Schema
   use Needle.Pointable,

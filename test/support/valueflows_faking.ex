@@ -39,8 +39,6 @@ defmodule ValueFlows.Test.Faking do
   end
 
   # Proposals
-  alias ValueFlows.Proposal.ProposedTo
-  alias ValueFlows.Proposal.ProposedIntent
 
   # def assert_agent(%{} = a) do
   #   assert_agent(Map.from_struct(a))
@@ -62,11 +60,17 @@ defmodule ValueFlows.Test.Faking do
   def assert_action(action) do
     assert_object(action, :assert_action,
       label: &assert_binary/1,
-      input_output: assert_optional(&assert_binary/1),
-      pairs_with: assert_optional(&assert_binary/1),
-      resource_effect: &assert_binary/1,
-      onhand_effect: assert_optional(&assert_binary/1),
-      note: assert_optional(&assert_binary/1)
+      input_output: &assert_binary/1,
+      pairs_with: &assert_binary/1,
+      accounting_effect: &assert_binary/1,
+      onhand_effect: &assert_binary/1,
+      location_effect: &assert_binary/1,
+      contained_effect: &assert_binary/1,
+      accountable_effect: &assert_binary/1,
+      stage_effect: &assert_binary/1,
+      state_effect: &assert_binary/1,
+      event_quantity: &assert_binary/1,
+      create_resource: &assert_binary/1
     )
   end
 
@@ -77,7 +81,8 @@ defmodule ValueFlows.Test.Faking do
   def assert_claim(claim) do
     assert_object(claim, :assert_claim,
       note: assert_optional(&assert_binary/1),
-      agreed_in: assert_optional(&assert_binary/1),
+      # agreed_in removed from VF 1.0, replaced by Agreement links
+      # agreed_in: assert_optional(&assert_binary/1),
       finished: assert_optional(&assert_boolean/1),
       created: assert_optional(&assert_datetime/1),
       due: assert_optional(&assert_datetime/1),
@@ -200,25 +205,6 @@ defmodule ValueFlows.Test.Faking do
     ])
   end
 
-  def assert_proposed_intent(%ProposedIntent{} = pi) do
-    assert_proposed_intent(Map.from_struct(pi))
-  end
-
-  def assert_proposed_intent(pi) do
-    assert_object(pi, :assert_proposed_intent,
-      id: &assert_ulid/1,
-      reciprocal: assert_optional(&assert_boolean/1)
-    )
-  end
-
-  def assert_proposed_to(%ProposedTo{} = pt) do
-    assert_proposed_to(Map.from_struct(pt))
-  end
-
-  def assert_proposed_to(pt) do
-    assert_object(pt, :assert_proposed_to, id: &assert_ulid/1)
-  end
-
   def assert_intent(%Intent{} = intent) do
     assert_intent(Map.from_struct(intent))
   end
@@ -287,7 +273,8 @@ defmodule ValueFlows.Test.Faking do
   ## Graphql
 
   def claim_fields(extra \\ []) do
-    extra ++ ~w(id note agreed_in finished created due resource_classified_as)a
+    # agreed_in removed from VF 1.0, replaced by Agreement links
+    extra ++ ~w(id note finished created due resource_classified_as)a
   end
 
   def claim_response_fields(extra \\ []) do
@@ -450,7 +437,7 @@ defmodule ValueFlows.Test.Faking do
 
   def action_fields(extra \\ []) do
     extra ++
-      ~w(label input_output pairs_with resource_effect onhand_effect note)a
+      ~w(label input_output pairs_with accounting_effect onhand_effect location_effect contained_effect accountable_effect stage_effect state_effect event_quantity create_resource)a
   end
 
   def action_subquery(options \\ []) do
@@ -610,11 +597,13 @@ defmodule ValueFlows.Test.Faking do
   A Relay connection query for the root field `field` (a camelCase string) in vf-graphql's shape, with the variables `first`, `after`, `last` and `before`. Post it with `gql_post_200(conn, %{query: query, variables: vars})`, or use `fetch_connection/4`.
   """
   def connection_query(field, node_fields \\ "id", extra_arg \\ nil) do
+    # one `{name, type}` argument or a list of them, eg. a `filter` and an `orderBy`
     {extra_def, extra_pass} =
-      case extra_arg do
-        {name, type} -> {", $#{name}: #{type}", ", #{name}: $#{name}"}
-        nil -> {"", ""}
-      end
+      extra_arg
+      |> List.wrap()
+      |> Enum.reduce({"", ""}, fn {name, type}, {def_acc, pass_acc} ->
+        {def_acc <> ", $#{name}: #{type}", pass_acc <> ", #{name}: $#{name}"}
+      end)
 
     """
     query test($first: Int, $after: String, $last: Int, $before: String#{extra_def}) {
@@ -675,7 +664,7 @@ defmodule ValueFlows.Test.Faking do
   def assert_old_field_gone(conn, field, old_field) do
     names = root_query_field_names(conn)
     assert field in names, "control: the connection field is there"
-    assert "economicResourcesFiltered" in names, "control: other fields are listed"
+    assert "economicResource" in names, "control: other fields are listed"
     refute old_field in names
   end
 
@@ -733,86 +722,6 @@ defmodule ValueFlows.Test.Faking do
 
   def delete_proposal_submutation(_options \\ []) do
     field(:delete_proposal, args: [id: var(:id)])
-  end
-
-  def proposed_intent_fields(extra \\ []) do
-    extra ++ ~w(id reciprocal)a
-  end
-
-  def proposed_intent_response_fields(extra \\ []) do
-    [proposed_intent: proposed_intent_fields(extra)]
-  end
-
-  def propose_intent_mutation(options \\ []) do
-    gen_mutation(
-      [
-        published_in: type!(:id),
-        publishes: type!(:id),
-        reciprocal: type(:boolean)
-      ],
-      &propose_intent_submutation/1,
-      options
-    )
-  end
-
-  def propose_intent_submutation(options \\ []) do
-    gen_submutation(
-      [
-        published_in: var(:published_in),
-        publishes: var(:publishes),
-        reciprocal: var(:reciprocal)
-      ],
-      :propose_intent,
-      &proposed_intent_response_fields/1,
-      options
-    )
-  end
-
-  def delete_proposed_intent_mutation(options \\ []) do
-    gen_mutation([id: type!(:id)], &delete_proposed_intent_submutation/1, options)
-  end
-
-  def delete_proposed_intent_submutation(_options \\ []) do
-    field(:delete_proposed_intent, args: [id: var(:id)])
-  end
-
-  def proposed_to_fields(extra \\ []) do
-    extra ++ ~w(id)a
-  end
-
-  def proposed_to_response_fields(extra \\ []) do
-    [proposed_to: proposed_to_fields(extra)]
-  end
-
-  def propose_to_mutation(options \\ []) do
-    gen_mutation(
-      [
-        proposed: type!(:id),
-        proposed_to: type!(:id)
-      ],
-      &propose_to_submutation/1,
-      options
-    )
-  end
-
-  def propose_to_submutation(options \\ []) do
-    gen_submutation(
-      [
-        proposed: var(:proposed),
-        proposed_to: var(:proposed_to)
-      ],
-      :propose_to,
-      &proposed_to_response_fields/1,
-      options
-    )
-  end
-
-  def delete_proposed_to_mutation(options \\ []) do
-    gen_mutation([id: type!(:id)], &delete_proposed_to_submutation/1, options)
-  end
-
-  def delete_proposed_to_submutation(_options \\ []) do
-    field(:delete_proposed_to, args: [id: var(:id)])
   end
 
   def resource_specification_fields(extra \\ []) do
@@ -963,7 +872,7 @@ defmodule ValueFlows.Test.Faking do
   def process_inputs_query(options \\ []) do
     query(
       name: "test",
-      params: [id: type!(:id), action_id: type(:id)],
+      params: [id: type!(:id), filter: type(:process_event_filter_params)],
       fields: [
         field(
           :process,
@@ -972,8 +881,8 @@ defmodule ValueFlows.Test.Faking do
             process_fields() ++
               [
                 field(
-                  :inputs,
-                  [{:args, [action: var(:action_id)]} | options]
+                  :observed_inputs,
+                  [{:args, [filter: var(:filter)]} | options]
                 )
               ]
         )
@@ -984,7 +893,7 @@ defmodule ValueFlows.Test.Faking do
   def process_outputs_query(options \\ []) do
     query(
       name: "test",
-      params: [id: type!(:id), action_id: type(:id)],
+      params: [id: type!(:id), filter: type(:process_event_filter_params)],
       fields: [
         field(
           :process,
@@ -993,8 +902,8 @@ defmodule ValueFlows.Test.Faking do
             process_fields() ++
               [
                 field(
-                  :outputs,
-                  [{:args, [action: var(:action_id)]} | options]
+                  :observed_outputs,
+                  [{:args, [filter: var(:filter)]} | options]
                 )
               ]
         )

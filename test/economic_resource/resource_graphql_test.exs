@@ -144,8 +144,39 @@ defmodule ValueFlows.EconomicResource.GraphQLTest do
       field_names = root_query_field_names(conn)
 
       assert "economicResources" in field_names, "control: the connection field is there"
-      assert "economicResourcesFiltered" in field_names, "control: other fields are listed"
+      assert "economicResource" in field_names, "control: other fields are listed"
       refute "economicResourcesPages" in field_names
+    end
+
+    test "the Bonfire-only economicResourcesFiltered field is gone" do
+      field_names = root_query_field_names(user_conn(fake_agent!()))
+
+      assert "economicResource" in field_names, "control: other fields are listed"
+      refute "economicResourcesFiltered" in field_names
+    end
+
+    test "an agent's inventoriedEconomicResources edge takes AgentResourceFilterParams" do
+      user = fake_agent!()
+      conn = user_conn(user)
+
+      seeds =
+        fake_economic_resource!(user, %{name: "heirloom seeds", primary_accountable: user.id})
+
+      _soil = fake_economic_resource!(user, %{name: "potting soil", primary_accountable: user.id})
+
+      query = """
+      query test($id: ID!, $filter: AgentResourceFilterParams) {
+        person(id: $id) { inventoriedEconomicResources(filter: $filter) { id } }
+      }
+      """
+
+      assert %{"data" => %{"person" => %{"inventoriedEconomicResources" => resources}}} =
+               gql_post_200(conn, %{
+                 query: query,
+                 variables: %{id: user.id, filter: %{searchString: "seeds"}}
+               })
+
+      assert Enum.map(resources, & &1["id"]) == [seeds.id]
     end
   end
 end

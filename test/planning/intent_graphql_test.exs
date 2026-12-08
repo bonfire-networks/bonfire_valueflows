@@ -47,7 +47,7 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
 
       proposal = fake_proposal!(user)
 
-      fake_proposed_intent!(proposal, intent)
+      fake_publishes!(user, proposal, intent)
 
       assert intent_queried =
                Bonfire.API.GraphQL.QueryHelper.run_query_id(
@@ -60,7 +60,7 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
                )
 
       assert_intent(intent_queried)
-      assert_proposal(hd(intent_queried["publishedIn"])["publishedIn"])
+      assert_proposal(hd(intent_queried["publishedIn"]))
       assert_geolocation(intent_queried["atLocation"])
       assert_agent(intent_queried["provider"])
 
@@ -86,12 +86,14 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
   end
 
   describe "intent.publishedIn" do
-    test "lists proposed intents for an intent" do
+    test "lists the proposals an intent is published in, as a published or a reciprocal intent" do
       user = fake_agent!()
-      proposal = fake_proposal!(user)
       intent = fake_intent!(user)
 
-      some(5, fn -> fake_proposed_intent!(proposal, intent) end)
+      published = some(4, fn -> fake_proposal!(user) end)
+      reciprocal = fake_proposal!(user)
+      Enum.each(published, &fake_publishes!(user, &1, intent))
+      fake_publishes!(user, reciprocal, intent, true)
 
       q = intent_query(fields: [publishedIn: [:id]])
       conn = user_conn(user)
@@ -101,12 +103,11 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
   end
 
   describe "intent.publishedIn.publishes" do
-    test "lists the intents for a proposed intent" do
+    test "lists the intents of a proposal the intent is published in" do
       user = fake_agent!()
       proposal = fake_proposal!(user)
       intent = fake_intent!(user)
-
-      some(5, fn -> fake_proposed_intent!(proposal, intent) end)
+      fake_publishes!(user, proposal, intent)
 
       q =
         intent_query(
@@ -117,7 +118,7 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
 
       conn = user_conn(user)
       assert fetched = grumble_post_key(q, conn, :intent, %{id: intent.id})
-      assert_intent(intent, fetched)
+      assert_intent(intent, hd(hd(fetched["publishedIn"])["publishes"]))
     end
   end
 
@@ -187,12 +188,20 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
   end
 
   describe "intents connection" do
-    @filter_arg {"filter", "IntentSearchParams"}
+    @filter_arg {"filter", "IntentFilterParams"}
+    @order_arg {"orderBy", "IntentsOrder"}
 
     defp fetch_filtered_intents(conn, filter),
       do: fn vars ->
         fetch_connection(conn, "intents", Map.put(vars, :filter, filter), "id", @filter_arg)
       end
+
+    defp fetch_ordered_names(conn, order, vars \\ %{first: 20}) do
+      "intents"
+      |> then(&fetch_connection(conn, &1, Map.put(vars, :orderBy, order), "id name", @order_arg))
+      |> Map.fetch!("edges")
+      |> Enum.map(& &1["node"]["name"])
+    end
 
     test "pages through the intents that are not deleted, and counts them" do
       user = fake_agent!()
@@ -219,8 +228,68 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
              "control: without the filter all 8 are listed"
 
       assert_connection_paging(conn, "intents", Enum.map(mine, & &1.id),
-        fetch: fetch_filtered_intents(conn, %{provider: [user.id]})
+        fetch: fetch_filtered_intents(conn, %{providerId: [user.id]})
       )
+    end
+
+    test "the vf-graphql filter params narrow the connection" do
+      user = fake_agent!()
+      conn = user_conn(user)
+      open = fake_intent!(user, %{name: "wanted tomatoes", finished: false, action: "work"})
+      _done = fake_intent!(user, %{name: "wanted onions", finished: true, action: "work"})
+      _other = fake_intent!(user, %{name: "something else", finished: false, action: "use"})
+
+      ids = fn filter ->
+        connection_node_ids(fetch_filtered_intents(conn, filter).(%{first: 20}))
+      end
+
+      assert ids.(%{searchString: "tomatoes"}) == [open.id]
+      assert ids.(%{finished: false, action: ["work"]}) == [open.id]
+      assert length(ids.(%{action: ["work"]})) == 2
+      assert ids.(%{receiverId: [fake_agent!().id]}) == []
+    end
+
+    test "orderBy sorts by name ascending or descending, and the cursors follow that order" do
+      user = fake_agent!()
+      conn = user_conn(user)
+      Enum.each(["b intent", "a intent", "c intent"], &fake_intent!(user, %{name: &1}))
+
+      assert fetch_ordered_names(conn, %{name: "asc"}) == ["a intent", "b intent", "c intent"]
+      assert fetch_ordered_names(conn, %{name: "desc"}) == ["c intent", "b intent", "a intent"]
+
+      first =
+        fetch_connection(
+          conn,
+          "intents",
+          %{first: 1, orderBy: %{name: "asc"}},
+          "name",
+          @order_arg
+        )
+
+      cursor = first["pageInfo"]["endCursor"]
+
+      assert fetch_ordered_names(conn, %{name: "asc"}, %{first: 1, after: cursor}) == ["b intent"]
+    end
+
+    test "an agent's intents edge takes AgentIntentFilterParams" do
+      user = fake_agent!()
+      conn = user_conn(user)
+      open = fake_intent!(user, %{provider: user, name: "needs seeds", finished: false})
+      _done = fake_intent!(user, %{provider: user, name: "needs soil", finished: true})
+
+      query = """
+      query test($id: ID!, $filter: AgentIntentFilterParams) {
+        person(id: $id) { intents(filter: $filter) { id } }
+      }
+      """
+
+      assert %{"data" => %{"person" => %{"intents" => intents}}} =
+               gql_post_200(conn, %{
+                 query: query,
+                 variables: %{id: user.id, filter: %{finished: false, searchString: "seeds"}}
+               })
+
+      assert Enum.map(intents, & &1["id"]) == [open.id]
     end
 
     test "the old intentsPages field is gone" do
@@ -228,23 +297,7 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
     end
   end
 
-  describe "offers and needs connections" do
-    test "offers lists the intents with no receiver, needs those with no provider" do
-      user = fake_agent!()
-      offers = some(5, fn -> fake_intent!(user, %{provider: user, receiver: nil}) end)
-      needs = some(5, fn -> fake_intent!(user, %{provider: nil, receiver: user}) end)
-      conn = user_conn(user)
-
-      assert_connection_paging(conn, "offers", Enum.map(offers, & &1.id))
-      assert_connection_paging(conn, "needs", Enum.map(needs, & &1.id))
-    end
-
-    test "the old offersPages and needsPages fields are gone" do
-      conn = user_conn(fake_agent!())
-      assert_old_field_gone(conn, "offers", "offersPages")
-      assert_old_field_gone(conn, "needs", "needsPages")
-    end
-  end
+  # the `offers` and `requests` connections return proposals now, and are tested in `proposal/proposal_purpose_test.exs`
 
   describe "create_intent" do
     test "creates a new intent given valid attributes" do
@@ -263,15 +316,15 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
       vars = %{
         intent:
           intent_input(%{
-            "availableQuantity" => Bonfire.Quantify.Simulate.measure_input(unit)
+            "availableQuantity" =>
+              Bonfire.Quantify.Simulate.measure_input(unit, %{"hasNumericalValue" => "12.5"})
           })
       }
 
       assert intent = grumble_post_key(q, conn, :create_intent, vars)["intent"]
       assert_intent(intent)
 
-      assert intent["availableQuantity"]["hasNumericalValue"] ==
-               vars.intent["availableQuantity"]["hasNumericalValue"]
+      assert intent["availableQuantity"]["hasNumericalValue"] == "12.5"
     end
 
     test "creates a new offer given valid attributes" do

@@ -14,6 +14,7 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
     # alias Bonfire.API.GraphQL.FetchPage
 
     alias ValueFlows.Proposal.Proposals
+    alias ValueFlows.Proposal.Publishes
 
     ## resolvers
 
@@ -46,13 +47,29 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
     #   Proposals.many(user: GraphQL.current_user(info))
     # end
 
-    @doc "Resolves the `proposals` Relay connection: one query per page, plus a count only when `pageInfo.totalCount` is requested. Only proposals the user may see are listed and counted."
+    @doc "Resolves the `proposals` Relay connection, narrowed by vf-graphql's `filter` (`ProposalFilterParams`): one query per page, plus a count only when `pageInfo.totalCount` is requested. Only proposals the user may see are listed and counted."
     def proposals_connection(args, info) do
+      current_user = GraphQL.current_user(info)
+
+      paginate_proposals(
+        ValueFlows.Util.QueryFilters.from_params(Map.get(args, :filter), current_user),
+        args,
+        info
+      )
+    end
+
+    @doc "Resolves the `offers` Relay connection: the proposals whose `purpose` is `offer`."
+    def offers_connection(args, info), do: paginate_proposals([purpose: "offer"], args, info)
+
+    @doc "Resolves the `requests` Relay connection: the proposals whose `purpose` is `request`."
+    def requests_connection(args, info), do: paginate_proposals([purpose: "request"], args, info)
+
+    defp paginate_proposals(filters, args, info) do
       query =
-        ValueFlows.Proposal.Queries.query(ValueFlows.Proposal, [
-          :default,
-          user: GraphQL.current_user(info)
-        ])
+        ValueFlows.Proposal.Queries.query(
+          ValueFlows.Proposal,
+          [:default, user: GraphQL.current_user(info)] ++ filters
+        )
 
       Bonfire.API.GraphQL.Pagination.connection_paginate_with_count(query, args, info)
     end
@@ -103,6 +120,7 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
     #   })
     # end
 
+    # TODO: no GraphQL field uses this since `proposalsFiltered` was dropped for `proposals(filter)`; its Bonfire-only params (`at_location`, `geolocation`, `agent`) have no vf-graphql filter
     def proposals_filtered(page_opts, info \\ nil) do
       # IO.inspect(proposals_filtered: page_opts)
       proposals_filter(page_opts, user: info && GraphQL.current_user(info))
@@ -255,27 +273,83 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
       proposals_filter_next([param_remove], filter_add, page_opts, filters_acc)
     end
 
-    def agent_proposals(%{id: agent}, %{} = _page_opts, info) do
-      proposals_filtered(%{agent: agent}, info)
+    @doc "The `proposals` edge of an agent, narrowed by `agentProposalSearchParams`, in SQL with the user's boundaries."
+    def agent_proposals(%{id: agent}, args, info) do
+      current_user = GraphQL.current_user(info)
+
+      Proposals.many(
+        [:default, user: current_user, agent_id: agent] ++
+          ValueFlows.Util.QueryFilters.from_params(Map.get(args, :filter), current_user)
+      )
     end
 
     def agent_proposals(_, _page_opts, _info) do
       {:ok, nil}
     end
 
+    @doc "The intents a proposal publishes, those the current user may read. One query per proposal."
+    def publishes_edge(%{id: id} = proposal, _, info) when is_binary(id),
+      do: {:ok, Publishes.publishes(proposal, user: GraphQL.current_user(info))}
+
+    def publishes_edge(_, _, _), do: {:ok, nil}
+
+    @doc "The reciprocal intents of a proposal, those the current user may read. One query per proposal."
+    def reciprocal_edge(%{id: id} = proposal, _, info) when is_binary(id),
+      do: {:ok, Publishes.reciprocal(proposal, user: GraphQL.current_user(info))}
+
+    def reciprocal_edge(_, _, _), do: {:ok, nil}
+
+    @doc "The proposals an intent is published in, those the current user may read. One query per intent."
+    def published_in_edge(%{id: id} = intent, _, info) when is_binary(id),
+      do: {:ok, Publishes.published_in(intent, user: GraphQL.current_user(info))}
+
+    def published_in_edge(_, _, _), do: {:ok, nil}
+
+    @doc "The agents a proposal or a proposal list is proposed to."
+    def proposed_to_edge(%{id: id} = proposed, _, _) when is_binary(id),
+      do: {:ok, ValueFlows.Proposal.ProposedToAgents.agents(proposed)}
+
+    def proposed_to_edge(_, _, _), do: {:ok, nil}
+
+    @doc "The lists a proposal is part of, those the current user may read. One query per proposal."
+    def listed_in_edge(%{id: id} = proposal, _, info) when is_binary(id),
+      do: {:ok, ValueFlows.ProposalLists.listed_in(proposal, user: GraphQL.current_user(info))}
+
+    def listed_in_edge(_, _, _), do: {:ok, nil}
+
+    # the params that are links to other records, set in the same transaction so that a refused list leaves nothing saved
+    @link_params ~w(publishes reciprocal proposed_to)a
+
     def create_proposal(%{proposal: attrs}, info) do
-      with {:ok, user} <- GraphQL.current_user_or_not_logged_in(info),
-           proposal_attrs = Map.merge(attrs, %{is_public: true}),
-           {:ok, proposal} <- Proposals.create(user, proposal_attrs) do
-        {:ok, %{proposal: proposal}}
-      end
+      {links, attrs} = Map.split(attrs, @link_params)
+
+      repo().transact_with(fn ->
+        with {:ok, user} <- GraphQL.current_user_or_not_logged_in(info),
+             proposal_attrs = Map.merge(attrs, %{is_public: true}),
+             {:ok, proposal} <- Proposals.create(user, proposal_attrs),
+             {:ok, _} <- replace_links(user, proposal, links) do
+          {:ok, %{proposal: proposal}}
+        end
+      end)
     end
 
     def update_proposal(%{proposal: %{id: id} = changes}, info) do
-      with {:ok, user} <- GraphQL.current_user_or_not_logged_in(info),
-           {:ok, proposal} <- proposal(%{id: id}, info),
-           {:ok, proposal} <- Proposals.update(proposal, changes, current_user: user) do
-        {:ok, %{proposal: proposal}}
+      {links, changes} = Map.split(changes, @link_params)
+
+      repo().transact_with(fn ->
+        with {:ok, user} <- GraphQL.current_user_or_not_logged_in(info),
+             {:ok, proposal} <- proposal(%{id: id}, info),
+             {:ok, proposal} <- Proposals.update(proposal, changes, current_user: user),
+             {:ok, _} <- replace_links(user, proposal, links) do
+          {:ok, %{proposal: proposal}}
+        end
+      end)
+    end
+
+    defp replace_links(user, proposal, links) do
+      with {:ok, _} <- Publishes.replace(user, proposal, links[:publishes], false),
+           {:ok, _} <- Publishes.replace(user, proposal, links[:reciprocal], true) do
+        ValueFlows.Proposal.ProposedToAgents.replace(user, proposal, links[:proposed_to])
       end
     end
 

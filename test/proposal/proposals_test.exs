@@ -9,6 +9,9 @@ defmodule ValueFlows.Proposal.ProposalsTest do
   import ValueFlows.Test.Faking
 
   alias ValueFlows.Proposal.Proposals
+  alias ValueFlows.Proposal.Publishes
+
+  defp ids(objects), do: objects |> Enum.map(& &1.id) |> Enum.sort()
 
   describe "one" do
     test "fetches an existing proposal by ID" do
@@ -86,191 +89,122 @@ defmodule ValueFlows.Proposal.ProposalsTest do
     end
   end
 
-  describe "one_proposed_intent" do
-    test "fetches an existing proposed intent" do
+  describe "publishes and reciprocal" do
+    test "a proposal lists the intents it publishes and its reciprocal ones apart, and an intent lists its proposals" do
+      user = fake_agent!()
+      proposal = fake_proposal!(user)
+      seat = fake_intent!(user)
+      price = fake_intent!(user)
+
+      assert {:ok, _} = Publishes.link(user, proposal, seat, false)
+      assert {:ok, _} = Publishes.link(user, proposal, price, true)
+
+      assert ids(Publishes.publishes(proposal)) == [seat.id]
+      assert ids(Publishes.reciprocal(proposal)) == [price.id]
+      assert ids(Publishes.published_in(seat)) == [proposal.id]
+      assert ids(Publishes.published_in(price)) == [proposal.id]
+    end
+
+    test "the same link twice is stored once" do
       user = fake_agent!()
       proposal = fake_proposal!(user)
       intent = fake_intent!(user)
 
-      proposed_intent = fake_proposed_intent!(proposal, intent)
+      assert {:ok, _} = Publishes.link(user, proposal, intent, false)
+      assert {:ok, _} = Publishes.link(user, proposal, intent, false)
 
-      assert {:ok, fetched} = ValueFlows.Proposal.ProposedIntents.one(id: proposed_intent.id)
-
-      assert_proposed_intent(fetched)
-      assert fetched.id == proposed_intent.id
-
-      assert {:ok, fetched} = ValueFlows.Proposal.ProposedIntents.one(publishes_id: intent.id)
-
-      assert fetched.publishes_id == intent.id
-
-      assert {:ok, fetched} =
-               ValueFlows.Proposal.ProposedIntents.one(published_in_id: proposal.id)
-
-      assert fetched.published_in_id == proposal.id
+      assert [_] = Publishes.publishes(proposal)
     end
 
-    test "default filter ignores removed items" do
+    test "replace makes the given intents the only ones of its side, and nil leaves them" do
       user = fake_agent!()
+      proposal = fake_proposal!(user)
+      other_proposal = fake_proposal!(user)
+      a = fake_intent!(user)
+      b = fake_intent!(user)
+      price = fake_intent!(user)
 
-      proposed_intent =
-        fake_proposed_intent!(
-          fake_proposal!(user),
-          fake_intent!(user)
+      assert {:ok, _} = Publishes.link(user, proposal, price, true)
+      assert {:ok, _} = Publishes.link(user, other_proposal, a, false)
+
+      assert {:ok, _} = Publishes.replace(user, proposal, [a.id, b.id, b.id], false)
+      assert ids(Publishes.publishes(proposal)) == ids([a, b])
+
+      assert {:ok, _} = Publishes.replace(user, proposal, [b.id], false)
+      assert ids(Publishes.publishes(proposal)) == [b.id]
+      assert ids(Publishes.reciprocal(proposal)) == [price.id], "the other side is not touched"
+      assert ids(Publishes.publishes(other_proposal)) == [a.id], "another proposal is not touched"
+
+      assert {:ok, _} = Publishes.replace(user, proposal, nil, false)
+      assert ids(Publishes.publishes(proposal)) == [b.id]
+
+      assert {:ok, _} = Publishes.replace(user, proposal, [], false)
+      assert [] = Publishes.publishes(proposal)
+    end
+
+    test "linking is refused for a user who may not edit the proposal, and for an unknown intent" do
+      creator = fake_agent!()
+      other = fake_agent!()
+      proposal = fake_proposal!(creator)
+      a = fake_intent!(creator)
+      b = fake_intent!(creator)
+      assert {:ok, _} = Publishes.link(creator, proposal, a, false)
+
+      assert {:error, :not_permitted} = Publishes.link(other, proposal, b, false)
+      assert {:error, :not_permitted} = Publishes.replace(other, proposal, [b.id], false)
+      assert ids(Publishes.publishes(proposal)) == [a.id]
+
+      assert {:error, :not_found} =
+               Publishes.replace(creator, proposal, [b.id, Needle.UID.generate()], false)
+
+      assert ids(Publishes.publishes(proposal)) == [a.id]
+
+      # control
+      assert {:ok, _} = Publishes.replace(creator, proposal, [b.id], false)
+      assert ids(Publishes.publishes(proposal)) == [b.id]
+    end
+
+    test "the data step copies each existing proposed intent row to the list its reciprocal flag names" do
+      user = fake_agent!()
+      proposal = fake_proposal!(user)
+      seat = fake_intent!(user)
+      price = fake_intent!(user)
+      unflagged = fake_intent!(user)
+      removed = fake_intent!(user)
+
+      # a temporary table in the old shape, as the real one is dropped once the data step has run: it shadows the real one for this test's connection and goes with the sandbox transaction
+      repo().query!("""
+      CREATE TEMPORARY TABLE vf_proposed_intent (
+        id uuid, reciprocal boolean, deleted_at timestamptz, publishes_id uuid, published_in_id uuid
+      )
+      """)
+
+      for {intent, reciprocal, deleted_at} <- [
+            {seat, false, nil},
+            {price, true, nil},
+            {unflagged, nil, nil},
+            {removed, false, DateTime.utc_now()}
+          ] do
+        repo().query!(
+          "INSERT INTO vf_proposed_intent (id, reciprocal, deleted_at, publishes_id, published_in_id) VALUES ($1, $2, $3, $4, $5)",
+          [
+            Ecto.UUID.bingenerate(),
+            reciprocal,
+            deleted_at,
+            Needle.ULID.dump!(intent.id),
+            Needle.ULID.dump!(proposal.id)
+          ]
         )
+      end
 
-      assert {:ok, proposed_intent} = ValueFlows.Proposal.ProposedIntents.delete(proposed_intent)
+      assert [] = Publishes.publishes(proposal)
 
-      assert {:error, :not_found} =
-               ValueFlows.Proposal.ProposedIntents.one([
-                 :default,
-                 id: proposed_intent.id
-               ])
-    end
-  end
+      ValueFlows.Proposal.Publishes.Migrations.copy_from_proposed_intent()
+      # running it again changes nothing
+      ValueFlows.Proposal.Publishes.Migrations.copy_from_proposed_intent()
 
-  describe "many_proposed_intent" do
-    test "returns a list of items matching criteria" do
-      user = fake_agent!()
-      proposal = fake_proposal!(user)
-      intent = fake_intent!(user)
-
-      proposed_intents =
-        some(5, fn ->
-          fake_proposed_intent!(proposal, intent)
-        end)
-
-      assert {:ok, fetched} = ValueFlows.Proposal.ProposedIntents.many()
-      assert Enum.count(fetched) == 5
-
-      assert {:ok, fetched} =
-               ValueFlows.Proposal.ProposedIntents.many(id: hd(proposed_intents).id)
-
-      assert Enum.count(fetched) == 1
-    end
-  end
-
-  describe "propose_intent" do
-    test "creates a new proposed intent" do
-      user = fake_agent!()
-      intent = fake_intent!(user)
-      proposal = fake_proposal!(user)
-
-      assert {:ok, proposed_intent} =
-               ValueFlows.Proposal.ProposedIntents.propose_intent(
-                 proposal,
-                 intent,
-                 proposed_intent()
-               )
-
-      assert_proposed_intent(proposed_intent)
-    end
-  end
-
-  describe "delete_proposed_intent" do
-    test "deletes an existing proposed intent" do
-      user = fake_agent!()
-      intent = fake_intent!(user)
-      proposal = fake_proposal!(user)
-      proposed_intent = fake_proposed_intent!(proposal, intent)
-
-      assert {:ok, proposed_intent} = ValueFlows.Proposal.ProposedIntents.delete(proposed_intent)
-
-      assert proposed_intent.deleted_at
-    end
-  end
-
-  describe "proposed intent associations" do
-    test "a proposal preloads its proposed intents and intents, and an intent its proposals" do
-      user = fake_agent!()
-      proposal = fake_proposal!(user)
-      intent = fake_intent!(user)
-      proposed_intent = fake_proposed_intent!(proposal, intent)
-
-      proposal = repo().preload(proposal, [:publishes, :publishes_intents])
-      assert [%{id: proposed_intent_id}] = proposal.publishes
-      assert proposed_intent_id == proposed_intent.id
-      assert [%{id: intent_id}] = proposal.publishes_intents
-      assert intent_id == intent.id
-
-      intent = repo().preload(intent, [:published_in, :published_proposals])
-      assert [%{id: ^proposed_intent_id}] = intent.published_in
-      assert [%{id: proposal_id}] = intent.published_proposals
-      assert proposal_id == proposal.id
-    end
-  end
-
-  describe "proposed to association" do
-    test "a proposal preloads the agents it was proposed to" do
-      agent = fake_agent!()
-      proposal = fake_proposal!(fake_agent!())
-      fake_proposed_to!(agent, proposal)
-
-      proposal = repo().preload(proposal, :proposed_to)
-
-      assert [%{id: agent_id}] = proposal.proposed_to
-      assert agent_id == agent.id
-    end
-  end
-
-  describe "one_proposed_to" do
-    test "fetches an existing item" do
-      user = fake_agent!()
-      proposal = fake_proposal!(user)
-      agent = fake_agent!()
-      proposed_to = fake_proposed_to!(agent, proposal)
-
-      assert {:ok, fetched} = ValueFlows.Proposal.ProposedTos.one(id: proposed_to.id)
-
-      assert_proposed_to(fetched)
-      assert fetched.id == proposed_to.id
-
-      assert {:ok, fetched} = ValueFlows.Proposal.ProposedTos.one(proposed_to_id: agent.id)
-
-      assert_proposed_to(fetched)
-      assert fetched.proposed_to_id == agent.id
-
-      assert {:ok, fetched} = ValueFlows.Proposal.ProposedTos.one(proposed_id: proposal.id)
-
-      assert_proposed_to(fetched)
-      assert fetched.proposed_id == proposal.id
-    end
-
-    test "ignores deleted items when using :deleted filter" do
-      user = fake_agent!()
-      proposed_to = fake_proposed_to!(fake_agent!(), fake_proposal!(user))
-
-      assert {:ok, proposed_to} = ValueFlows.Proposal.ProposedTos.delete(proposed_to)
-
-      assert {:error, :not_found} =
-               ValueFlows.Proposal.ProposedTos.one([
-                 :deleted,
-                 id: proposed_to.id
-               ])
-    end
-  end
-
-  describe "propose_to" do
-    test "creates a new proposed to thing" do
-      user = fake_agent!()
-      proposal = fake_proposal!(user)
-      agent = fake_agent!()
-
-      assert {:ok, proposed_to} = ValueFlows.Proposal.ProposedTos.propose_to(agent, proposal)
-
-      assert_proposed_to(proposed_to)
-    end
-  end
-
-  describe "delete_proposed_to" do
-    test "deletes an existing proposed to" do
-      user = fake_agent!()
-      proposed_to = fake_proposed_to!(fake_agent!(), fake_proposal!(user))
-
-      refute proposed_to.deleted_at
-
-      assert {:ok, proposed_to} = ValueFlows.Proposal.ProposedTos.delete(proposed_to)
-
-      assert proposed_to.deleted_at
+      assert ids(Publishes.publishes(proposal)) == ids([seat, unflagged])
+      assert ids(Publishes.reciprocal(proposal)) == [price.id]
     end
   end
 end

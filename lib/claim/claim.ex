@@ -19,7 +19,7 @@ defmodule ValueFlows.Claim do
 
   pointable_schema do
     field(:note, :string)
-    field(:agreed_in, :string)
+    # field(:agreed_in, :string) # agreed_in removed from VF 1.0, replaced by Agreement links
     field(:finished, :boolean)
     field(:created, :utc_datetime_usec)
     field(:due, :utc_datetime_usec)
@@ -50,7 +50,7 @@ defmodule ValueFlows.Claim do
 
   @required ~w(action_id)a
   @cast @required ++
-          ~w(note finished agreed_in created due resource_classified_as is_disabled)a ++
+          ~w(note finished created due resource_classified_as is_disabled)a ++
           ~w(context_id resource_conforms_to_id triggered_by_id)a
 
   def create_changeset(

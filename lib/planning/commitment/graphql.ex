@@ -5,7 +5,10 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
     alias Bonfire.API.GraphQL
     alias Bonfire.API.GraphQL.ResolveField
 
+    alias ValueFlows.Planning.Commitment
     alias ValueFlows.Planning.Commitment.Commitments
+    alias ValueFlows.Planning.Commitment.Queries
+    alias ValueFlows.Util.QueryFilters
     alias ValueFlows.Planning.Satisfies
 
     def commitment(%{id: id}, info) do
@@ -17,36 +20,65 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
       })
     end
 
-    def commitments_filtered(%{filter: filts} = args, info)
-        when is_map(filts) do
-      limit = Map.get(args, :limit, 10)
-      offset = Map.get(args, :start, 0)
-      filts = Enum.reduce(filts, [limit: limit, offset: offset], &filter/2)
-      Commitments.many([:default, user: GraphQL.current_user(info)] ++ filts)
+    @doc "Resolves the `commitments` Relay connection, narrowed by vf-graphql's `filter` (`CommitmentFilterParams`): one query per page, plus a count only when `pageInfo.totalCount` is requested. Only commitments the user may see are listed and counted."
+    def commitments_connection(args, info) do
+      current_user = GraphQL.current_user(info)
+
+      Queries.query(
+        Commitment,
+        [:default, user: current_user] ++
+          QueryFilters.from_params(Map.get(args, :filter), current_user)
+      )
+      |> GraphQL.Pagination.connection_paginate_with_count(args, info)
     end
 
-    def commitments_filtered(args, info) do
-      Commitments.many([
-        :default,
-        user: GraphQL.current_user(info),
-        limit: Map.get(args, :limit, 10),
-        offset: Map.get(args, :start, 0)
-      ])
+    @doc "The `commitmentsRequiringStage` edge of a process specification: the commitments whose `stage` it is, as a Relay connection with one query per page, plus a count only when `pageInfo.totalCount` is requested. Only commitments the user may see are listed and counted."
+    def commitments_requiring_stage_edge(%{id: stage_id}, args, info) do
+      Queries.query(Commitment, [:default, user: GraphQL.current_user(info), stage_id: stage_id])
+      |> GraphQL.Pagination.connection_paginate_with_count(args, info)
     end
 
-    defp filter({:search_string, text}, acc) when is_binary(text),
-      do: Keyword.put(acc, :search, text)
+    @doc "The `commitments` edge of an agent, narrowed by `AgentCommitmentFilterParams`, in SQL with the user's boundaries."
+    def agent_commitments(%{id: agent}, args, info) do
+      current_user = GraphQL.current_user(info)
 
-    defp filter({:action, id}, acc) when is_binary(id),
-      do: Keyword.put(acc, :action_id, id)
+      Commitments.many(
+        [:default, user: current_user, agent_id: agent] ++
+          QueryFilters.from_params(Map.get(args, :filter), current_user)
+      )
+    end
 
-    # TODO: startDate and endDate filters
+    def agent_commitments(_, _args, _info), do: {:ok, nil}
 
-    defp filter({:finished, finished?}, acc) when is_boolean(finished?),
-      do: Keyword.put(acc, :status, (finished? && :closed) || :open)
-
-    defp filter(_, acc),
-      do: acc
+    # TODO: unused since the `commitments(filter, start, limit)` list took vf-graphql's `CommitmentFilterParams` and became a connection, which applies every filter in SQL
+    # def commitments_filtered(%{filter: filts} = args, info)
+    #     when is_map(filts) do
+    #   limit = Map.get(args, :limit, 10)
+    #   offset = Map.get(args, :start, 0)
+    #   filts = Enum.reduce(filts, [limit: limit, offset: offset], &filter/2)
+    #   Commitments.many([:default, user: GraphQL.current_user(info)] ++ filts)
+    # end
+    #
+    # def commitments_filtered(args, info) do
+    #   Commitments.many([
+    #     :default,
+    #     user: GraphQL.current_user(info),
+    #     limit: Map.get(args, :limit, 10),
+    #     offset: Map.get(args, :start, 0)
+    #   ])
+    # end
+    #
+    # defp filter({:search_string, text}, acc) when is_binary(text),
+    #   do: Keyword.put(acc, :search, text)
+    #
+    # defp filter({:action, id}, acc) when is_binary(id),
+    #   do: Keyword.put(acc, :action_id, id)
+    #
+    # defp filter({:finished, finished?}, acc) when is_boolean(finished?),
+    #   do: Keyword.put(acc, :status, (finished? && :closed) || :open)
+    #
+    # defp filter(_, acc),
+    #   do: acc
 
     def fetch_commitment(info, id),
       do: Commitments.by_id(id, GraphQL.current_user(info))

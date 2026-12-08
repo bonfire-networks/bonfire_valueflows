@@ -10,9 +10,9 @@ defmodule ValueFlows.EconomicResource do
   alias Bonfire.Quantify.Measure
   alias Bonfire.Quantify.Unit
 
-  alias ValueFlows.Knowledge.Action
+  # alias ValueFlows.Knowledge.Action
   alias ValueFlows.Knowledge.ResourceSpecification
-  # alias ValueFlows.Knowledge.ProcessSpecification
+  alias ValueFlows.Knowledge.ProcessSpecification
 
   alias ValueFlows.EconomicResource
   alias Bonfire.Common
@@ -37,7 +37,11 @@ defmodule ValueFlows.EconomicResource do
 
     belongs_to(:contained_in, EconomicResource)
 
-    belongs_to(:state, Action, type: :string)
+    # the spec's range for `state` is a string, no longer an Action
+    # belongs_to(:state, Action, type: :string)
+    field(:state_id, :string)
+
+    belongs_to(:stage, ProcessSpecification)
 
     belongs_to(:primary_accountable, ValueFlows.Util.user_or_org_schema())
 
@@ -51,7 +55,6 @@ defmodule ValueFlows.EconomicResource do
 
     # TODO relations:
     # lot: ProductBatch
-    # belongs_to(:stage, ProcessSpecification)
     # field(:deletable, :boolean) # TODO - virtual field? how is it calculated?
 
     belongs_to(:creator, ValueFlows.Util.user_schema())
@@ -68,7 +71,7 @@ defmodule ValueFlows.EconomicResource do
   @required ~w(name is_public)a
   @cast @required ++
           ~w(note tracking_identifier current_location_id is_disabled image_id allow_negative)a ++
-          ~w(primary_accountable_id state_id contained_in_id unit_of_effort_id conforms_to_id current_location_id)a
+          ~w(primary_accountable_id state_id stage_id contained_in_id unit_of_effort_id conforms_to_id current_location_id)a
 
   def create_changeset(
         creator,

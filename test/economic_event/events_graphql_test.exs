@@ -169,6 +169,48 @@ defmodule ValueFlows.EconomicEvent.EventsGraphQLTest do
       assert_connection_paging(user_conn(user), "economicEvents", Enum.map(events, & &1.id))
     end
 
+    test "the vf-graphql filter params narrow the connection, which still pages and counts" do
+      user = fake_agent!()
+      other = fake_agent!()
+      conn = user_conn(user)
+      mine = some(5, fn -> fake_economic_event!(user, %{provider: user, action: "work"}) end)
+      _others = some(2, fn -> fake_economic_event!(user, %{provider: other, action: "work"}) end)
+      _consumed = fake_economic_event!(user, %{provider: user, action: "cite"})
+
+      fetch = fn vars ->
+        fetch_connection(
+          conn,
+          "economicEvents",
+          Map.put(vars, :filter, %{providerId: [user.id], action: ["work"]}),
+          "id",
+          {"filter", "EconomicEventFilterParams"}
+        )
+      end
+
+      assert_connection_paging(conn, "economicEvents", Enum.map(mine, & &1.id), fetch: fetch)
+    end
+
+    test "an agent's economicEvents edge takes AgentEventFilterParams" do
+      user = fake_agent!()
+      conn = user_conn(user)
+      produced = fake_economic_event!(user, %{provider: user, action: "work"})
+      _consumed = fake_economic_event!(user, %{provider: user, action: "cite"})
+
+      query = """
+      query test($id: ID!, $filter: AgentEventFilterParams) {
+        person(id: $id) { economicEvents(filter: $filter) { id } }
+      }
+      """
+
+      assert %{"data" => %{"person" => %{"economicEvents" => events}}} =
+               gql_post_200(conn, %{
+                 query: query,
+                 variables: %{id: user.id, filter: %{action: "work"}}
+               })
+
+      assert Enum.map(events, & &1["id"]) == [produced.id]
+    end
+
     test "the old economicEventsPages field is gone" do
       assert_old_field_gone(user_conn(fake_agent!()), "economicEvents", "economicEventsPages")
     end

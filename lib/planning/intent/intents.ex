@@ -280,6 +280,7 @@ defmodule ValueFlows.Planning.Intent.Intents do
     )
   end
 
+  # TODO: the nested `ProposedIntent` objects have no module since `ValueFlows.Proposal.Publishes` replaced the class: turn them into `Publishes` links when incoming federation is rebuilt
   def ap_receive_activity(
         creator,
         activity,
@@ -352,6 +353,7 @@ defmodule ValueFlows.Planning.Intent.Intents do
     |> maybe_put_agent(:receiver_id, attrs, :receiver, creator)
     |> Enums.maybe_put(:input_of_id, Enums.attr_get_id(attrs, :input_of))
     |> Enums.maybe_put(:output_of_id, Enums.attr_get_id(attrs, :output_of))
+    |> Enums.maybe_put(:stage_id, Enums.attr_get_id(attrs, :stage))
     |> Enums.maybe_put(
       :resource_conforms_to_id,
       Enums.attr_get_id(attrs, :resource_conforms_to)

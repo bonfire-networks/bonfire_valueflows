@@ -18,8 +18,8 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
     end
   end
 
-  describe "noEffect" do
-    test "passing an action with noEffect does not modify quantities" do
+  describe "notApplicable" do
+    test "passing an action whose accounting effect is notApplicable does not modify quantities" do
       user = fake_agent!()
       resource_inventoried_as = fake_economic_resource!(user)
       to_resource_inventoried_as = fake_economic_resource!(user)
@@ -365,7 +365,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
     end
   end
 
-  describe "DecrementIncrement with transfer-custody" do
+  describe "DecrementIncrement with transferCustody" do
     test "if resources are not set, the measures should not change" do
       user = fake_agent!()
       unit = maybe_fake_unit(user)
@@ -374,7 +374,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
         fake_economic_event!(
           user,
           %{
-            action: "transfer-custody"
+            action: "transferCustody"
           },
           unit
         )
@@ -396,7 +396,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
           user,
           %{
             resource_inventoried_as: resource_inventoried_as.id,
-            action: "transfer-custody"
+            action: "transferCustody"
           },
           unit
         )
@@ -427,7 +427,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
           user,
           %{
             to_resource_inventoried_as: to_resource_inventoried_as.id,
-            action: "transfer-custody"
+            action: "transferCustody"
           },
           unit
         )
@@ -456,7 +456,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
           %{
             to_resource_inventoried_as: to_resource_inventoried_as.id,
             resource_inventoried_as: resource_inventoried_as.id,
-            action: "transfer-custody"
+            action: "transferCustody"
           },
           unit
         )
@@ -504,7 +504,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
                  %{
                    to_resource_inventoried_as: to_resource_inventoried_as.id,
                    resource_inventoried_as: resource_inventoried_as.id,
-                   action: "transfer-custody"
+                   action: "transferCustody"
                  },
                  unit
                )
@@ -527,7 +527,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
                  %{
                    resource_inventoried_as: resource_inventoried_as.id,
                    to_resource_inventoried_as: to_resource_inventoried_as.id,
-                   action: "transfer-custody",
+                   action: "transferCustody",
                    receiver: conan
                  },
                  unit
@@ -549,7 +549,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
                  %{
                    resource_inventoried_as: resource_inventoried_as.id,
                    to_resource_inventoried_as: to_resource_inventoried_as.id,
-                   action: "transfer-custody",
+                   action: "transferCustody",
                    receiver: bob
                  },
                  unit
@@ -571,7 +571,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
                  %{
                    resource_inventoried_as: resource_inventoried_as.id,
                    to_resource_inventoried_as: to_resource_inventoried_as.id,
-                   action: "transfer-custody",
+                   action: "transferCustody",
                    receiver: bob
                  },
                  unit
@@ -579,7 +579,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
     end
   end
 
-  describe "DecrementIncrement with transfer-all-rights" do
+  describe "DecrementIncrement with transferAllRights" do
     test "if resources are not set, the measures should not change" do
       user = fake_agent!()
       unit = maybe_fake_unit(user)
@@ -588,7 +588,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
         fake_economic_event!(
           user,
           %{
-            action: "transfer-all-rights"
+            action: "transferAllRights"
           },
           unit
         )
@@ -610,7 +610,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
           user,
           %{
             resource_inventoried_as: resource_inventoried_as.id,
-            action: "transfer-all-rights"
+            action: "transferAllRights"
           },
           unit
         )
@@ -641,7 +641,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
           user,
           %{
             to_resource_inventoried_as: to_resource_inventoried_as.id,
-            action: "transfer-all-rights"
+            action: "transferAllRights"
           },
           unit
         )
@@ -669,7 +669,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsResourcesTest do
           %{
             to_resource_inventoried_as: to_resource_inventoried_as.id,
             resource_inventoried_as: resource_inventoried_as.id,
-            action: "transfer-all-rights"
+            action: "transferAllRights"
           },
           unit
         )

@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 if Code.ensure_loaded?(Bonfire.API.GraphQL) do
   defmodule ValueFlows.Planning.Intent.GraphQL do
-    # default to 100 km radius
-    @radius_default_distance 100_000
+    # TODO: unused since the Bonfire-only intent filters (`geolocation`) were dropped for vf-graphql's `IntentFilterParams`
+    # # default to 100 km radius
+    # @radius_default_distance 100_000
 
     import Bonfire.Common.Config, only: [repo: 0]
-    alias ValueFlows.Util
+    # alias ValueFlows.Util
 
     alias Bonfire.API.GraphQL
 
@@ -17,8 +18,9 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
     alias ValueFlows.Planning.Intent
     alias ValueFlows.Planning.Intent.Intents
     alias ValueFlows.Planning.Intent.Queries
-    alias Bonfire.Common
-    alias Common.Types
+    alias ValueFlows.Util.QueryFilters
+    # alias Bonfire.Common
+    # alias Common.Types
 
     ## resolvers
 
@@ -46,382 +48,191 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
     #   })
     # end
 
-    @doc "Resolves the `intents` Relay connection, optionally narrowed by the `filter` argument: one query per page, plus a count only when `pageInfo.totalCount` is requested. Only intents the user may see are listed and counted."
+    @doc "Resolves the `intents` Relay connection, narrowed by vf-graphql's `filter` (`IntentFilterParams`) and ordered by `orderBy` (`IntentsOrder`): one query per page, plus a count only when `pageInfo.totalCount` is requested. Only intents the user may see are listed and counted."
     def intents_connection(args, info) do
       current_user = GraphQL.current_user(info)
 
       filters =
-        case Map.get(args, :filter) do
-          %{} = filter when filter != %{} -> intents_filter_list(filter, [], current_user)
-          _ -> []
-        end
+        QueryFilters.from_params(Map.get(args, :filter), current_user) ++
+          order_filters(Map.get(args, :order_by))
 
       paginate_intents([:default, user: current_user] ++ filters, args, info)
     end
 
-    @doc "Resolves the `offers` Relay connection: the intents with no receiver."
-    def offers_connection(args, info),
-      do: paginate_intents([:default, :offer, user: GraphQL.current_user(info)], args, info)
+    # the fields of `IntentsOrder`, in the order the SDL lists them, since a map of them has none
+    @order_fields ~w(name resource_quantity effort_quantity available_quantity start_time end_time due)a
 
-    @doc "Resolves the `needs` Relay connection: the intents with no provider."
-    def needs_connection(args, info),
-      do: paginate_intents([:default, :need, user: GraphQL.current_user(info)], args, info)
+    defp order_filters(%{} = order_by) do
+      orders = for key <- @order_fields, dir = Map.get(order_by, key), do: {key, dir}
+      if orders == [], do: [], else: [order_by: orders]
+    end
+
+    defp order_filters(_), do: []
+
+    # TODO: unused since the `offers` and `requests` connections return proposals filtered on `purpose` (`ValueFlows.Proposal.GraphQL`), as vf-graphql does
+    # @doc "Resolves the `offers` Relay connection: the intents with no receiver."
+    # def offers_connection(args, info),
+    #   do: paginate_intents([:default, :offer, user: GraphQL.current_user(info)], args, info)
+    #
+    # @doc "Resolves the `requests` Relay connection: the intents with no provider."
+    # def requests_connection(args, info),
+    #   do: paginate_intents([:default, :need, user: GraphQL.current_user(info)], args, info)
 
     defp paginate_intents(filters, args, info) do
       Queries.query(Intent, filters)
       |> GraphQL.Pagination.connection_paginate_with_count(args, info)
     end
 
-    def intents_filtered(%{filter: filters} = args, info)
-        when is_map(filters) and filters != %{} do
-      current_user = GraphQL.current_user(info)
-
-      Intents.many(
-        [:default, user: current_user] ++
-          intents_filter_list(
-            filters,
-            [limit: Map.get(args, :limit, 10), offset: Map.get(args, :start, 0)],
-            current_user
-          )
-      )
-    end
-
-    def intents_filtered(args, info) do
-      Intents.many([
-        :default,
-        user: GraphQL.current_user(info),
-        limit: Map.get(args, :limit, 10),
-        offset: Map.get(args, :start, 0)
-      ])
-    end
-
-    # TODO: pagination on filtered queries
-
-    # defp intents_filter_list(page_opts, filters_acc, current_user)
-
-    defp intents_filter_list(%{agent: id} = page_opts, filters_acc, current_user) do
-      intents_filter_next(
-        :agent,
-        [agent_id: id_or_me(id, current_user)],
-        page_opts,
-        filters_acc,
-        current_user
-      )
-    end
-
-    defp intents_filter_list(%{provider: id} = page_opts, filters_acc, current_user) do
-      intents_filter_next(
-        :provider,
-        [provider_id: id_or_me(id, current_user)],
-        page_opts,
-        filters_acc,
-        current_user
-      )
-    end
-
-    defp intents_filter_list(%{receiver: id} = page_opts, filters_acc, current_user) do
-      intents_filter_next(
-        :receiver,
-        [receiver_id: id_or_me(id, current_user)],
-        page_opts,
-        filters_acc,
-        current_user
-      )
-    end
-
-    defp intents_filter_list(%{action: id} = page_opts, filters_acc, current_user) do
-      intents_filter_next(
-        :action,
-        [action_id: id],
-        page_opts,
-        filters_acc,
-        current_user
-      )
-    end
-
-    defp intents_filter_list(
-           %{status: status} = page_opts,
-           filters_acc,
-           current_user
-         ) do
-      intents_filter_next(
-        :status,
-        [status: status],
-        page_opts,
-        filters_acc,
-        current_user
-      )
-    end
-
-    defp intents_filter_list(
-           %{finished: true} = page_opts,
-           filters_acc,
-           current_user
-         ) do
-      intents_filter_next(
-        :finished,
-        [status: :closed],
-        page_opts,
-        filters_acc,
-        current_user
-      )
-    end
-
-    defp intents_filter_list(
-           %{finished: false} = page_opts,
-           filters_acc,
-           current_user
-         ) do
-      intents_filter_next(
-        :finished,
-        [status: :open],
-        page_opts,
-        filters_acc,
-        current_user
-      )
-    end
-
-    defp intents_filter_list(
-           %{in_scope_of: context_id} = page_opts,
-           filters_acc,
-           current_user
-         ) do
-      intents_filter_next(
-        :in_scope_of,
-        [context_id: context_id],
-        page_opts,
-        filters_acc,
-        current_user
-      )
-    end
-
-    defp intents_filter_list(
-           %{tag_ids: tag_ids} = page_opts,
-           filters_acc,
-           current_user
-         ) do
-      intents_filter_next(
-        :tag_ids,
-        [tag_ids: tag_ids],
-        page_opts,
-        filters_acc,
-        current_user
-      )
-    end
-
-    defp intents_filter_list(
-           %{classified_as: tags} = page_opts,
-           filters_acc,
-           current_user
-         ) do
-      intents_filter_next(
-        :classified_as,
-        [tag_ids: Util.maybe_classification_id(current_user, tags)],
-        page_opts,
-        filters_acc,
-        current_user
-      )
-    end
-
-    defp intents_filter_list(
-           %{at_location: at_location_id} = page_opts,
-           filters_acc,
-           current_user
-         ) do
-      intents_filter_next(
-        :at_location,
-        [at_location_id: at_location_id],
-        page_opts,
-        filters_acc,
-        current_user
-      )
-    end
-
-    defp intents_filter_list(
-           %{start_date: date} = page_opts,
-           filters_acc,
-           current_user
-         ) do
-      intents_filter_next(
-        :start_date,
-        [start_date: date],
-        page_opts,
-        filters_acc,
-        current_user
-      )
-    end
-
-    defp intents_filter_list(
-           %{end_date: date} = page_opts,
-           filters_acc,
-           current_user
-         ) do
-      intents_filter_next(
-        :end_date,
-        [end_date: date],
-        page_opts,
-        filters_acc,
-        current_user
-      )
-    end
-
-    defp intents_filter_list(
-           %{
-             geolocation: %{
-               near_point: %{lat: lat, long: long},
-               distance: %{meters: distance_meters}
-             }
-           } = page_opts,
-           filters_acc,
-           current_user
-         ) do
-      intents_filter_next(
-        :geolocation,
-        {
-          :near_point,
-          %Geo.Point{coordinates: {lat, long}, srid: 4326},
-          :distance_meters,
-          distance_meters
-        },
-        page_opts,
-        filters_acc,
-        current_user
-      )
-    end
-
-    defp intents_filter_list(
-           %{
-             geolocation: %{near_address: address} = geolocation
-           } = page_opts,
-           filters_acc,
-           current_user
-         ) do
-      with {:ok, coords} <- Geocoder.call(address) do
-        intents_filter_list(
-          Map.merge(
-            page_opts,
-            %{
-              geolocation:
-                Map.merge(geolocation, %{
-                  near_point: %{lat: coords.lat, long: coords.lon},
-                  distance:
-                    Map.get(geolocation, :distance, %{
-                      meters: @radius_default_distance
-                    })
-                })
-            }
-          ),
-          filters_acc,
-          current_user
-        )
-      else
-        _ ->
-          intents_filter_next(
-            :geolocation,
-            [],
-            page_opts,
-            filters_acc,
-            current_user
-          )
-      end
-    end
-
-    defp intents_filter_list(
-           %{
-             geolocation: geolocation
-           } = page_opts,
-           filters_acc,
-           current_user
-         ) do
-      intents_filter_list(
-        Map.merge(
-          page_opts,
-          %{
-            geolocation:
-              Map.merge(geolocation, %{
-                # default to 100 km radius
-                distance: %{meters: @radius_default_distance}
-              })
-          }
-        ),
-        filters_acc,
-        current_user
-      )
-    end
-
-    defp intents_filter_list(%{search_string: text} = page_opts, filters_acc, current_user)
-         when is_binary(text),
-         do:
-           intents_filter_next(
-             :search_string,
-             [search: text],
-             page_opts,
-             filters_acc,
-             current_user
-           )
-
-    defp intents_filter_list(
-           _,
-           filters_acc,
-           current_user
-         ) do
-      # finally, if there's no more known params to acumulate, the accumulated filters are the result
-      filters_acc
-    end
-
-    defp intents_filter_next(
-           param_remove,
-           filter_add,
-           page_opts,
-           filters_acc,
-           current_user
-         )
-         when is_list(param_remove) and is_list(filter_add) do
-      intents_filter_list(
-        Map.drop(page_opts, param_remove),
-        filters_acc ++ filter_add,
-        current_user
-      )
-    end
-
-    defp intents_filter_next(
-           param_remove,
-           filter_add,
-           page_opts,
-           filters_acc,
-           current_user
-         )
-         when not is_list(filter_add) do
-      intents_filter_next(
-        param_remove,
-        [filter_add],
-        page_opts,
-        filters_acc,
-        current_user
-      )
-    end
-
-    defp intents_filter_next(
-           param_remove,
-           filter_add,
-           page_opts,
-           filters_acc,
-           current_user
-         )
-         when not is_list(param_remove) do
-      intents_filter_next(
-        [param_remove],
-        filter_add,
-        page_opts,
-        filters_acc,
-        current_user
-      )
-    end
-
-    defp id_or_me(["me"], current_user),
-      do: Types.uid(current_user) || raise(Bonfire.Fail.Auth, :needs_login)
-
-    defp id_or_me(id, _), do: id
+    # TODO: unused since the `intents(filter, start, limit)` list took vf-graphql's `IntentFilterParams` and became a connection; `QueryFilters` and the query filters replace this chain, which also took Bonfire-only params (`agent`, `status`, `tagIds`, `classifiedAs`, `atLocation`, `geolocation`, `provider`, `receiver`)
+    # def intents_filtered(%{filter: filters} = args, info)
+    #     when is_map(filters) and filters != %{} do
+    #   current_user = GraphQL.current_user(info)
+    #
+    #   Intents.many(
+    #     [:default, user: current_user] ++
+    #       intents_filter_list(
+    #         filters,
+    #         [limit: Map.get(args, :limit, 10), offset: Map.get(args, :start, 0)],
+    #         current_user
+    #       )
+    #   )
+    # end
+    #
+    # def intents_filtered(args, info) do
+    #   Intents.many([
+    #     :default,
+    #     user: GraphQL.current_user(info),
+    #     limit: Map.get(args, :limit, 10),
+    #     offset: Map.get(args, :start, 0)
+    #   ])
+    # end
+    #
+    # defp intents_filter_list(%{agent: id} = page_opts, filters_acc, current_user) do
+    #   intents_filter_next(:agent, [agent_id: id_or_me(id, current_user)], page_opts, filters_acc, current_user)
+    # end
+    #
+    # defp intents_filter_list(%{provider: id} = page_opts, filters_acc, current_user) do
+    #   intents_filter_next(:provider, [provider_id: id_or_me(id, current_user)], page_opts, filters_acc, current_user)
+    # end
+    #
+    # defp intents_filter_list(%{receiver: id} = page_opts, filters_acc, current_user) do
+    #   intents_filter_next(:receiver, [receiver_id: id_or_me(id, current_user)], page_opts, filters_acc, current_user)
+    # end
+    #
+    # defp intents_filter_list(%{action: id} = page_opts, filters_acc, current_user) do
+    #   intents_filter_next(:action, [action_id: id], page_opts, filters_acc, current_user)
+    # end
+    #
+    # defp intents_filter_list(%{status: status} = page_opts, filters_acc, current_user) do
+    #   intents_filter_next(:status, [status: status], page_opts, filters_acc, current_user)
+    # end
+    #
+    # defp intents_filter_list(%{finished: true} = page_opts, filters_acc, current_user) do
+    #   intents_filter_next(:finished, [status: :closed], page_opts, filters_acc, current_user)
+    # end
+    #
+    # defp intents_filter_list(%{finished: false} = page_opts, filters_acc, current_user) do
+    #   intents_filter_next(:finished, [status: :open], page_opts, filters_acc, current_user)
+    # end
+    #
+    # defp intents_filter_list(%{in_scope_of: context_id} = page_opts, filters_acc, current_user) do
+    #   intents_filter_next(:in_scope_of, [context_id: context_id], page_opts, filters_acc, current_user)
+    # end
+    #
+    # defp intents_filter_list(%{tag_ids: tag_ids} = page_opts, filters_acc, current_user) do
+    #   intents_filter_next(:tag_ids, [tag_ids: tag_ids], page_opts, filters_acc, current_user)
+    # end
+    #
+    # defp intents_filter_list(%{classified_as: tags} = page_opts, filters_acc, current_user) do
+    #   intents_filter_next(
+    #     :classified_as,
+    #     [tag_ids: Util.maybe_classification_id(current_user, tags)],
+    #     page_opts,
+    #     filters_acc,
+    #     current_user
+    #   )
+    # end
+    #
+    # defp intents_filter_list(%{at_location: at_location_id} = page_opts, filters_acc, current_user) do
+    #   intents_filter_next(:at_location, [at_location_id: at_location_id], page_opts, filters_acc, current_user)
+    # end
+    #
+    # defp intents_filter_list(%{start_date: date} = page_opts, filters_acc, current_user) do
+    #   intents_filter_next(:start_date, [start_date: date], page_opts, filters_acc, current_user)
+    # end
+    #
+    # defp intents_filter_list(%{end_date: date} = page_opts, filters_acc, current_user) do
+    #   intents_filter_next(:end_date, [end_date: date], page_opts, filters_acc, current_user)
+    # end
+    #
+    # defp intents_filter_list(
+    #        %{geolocation: %{near_point: %{lat: lat, long: long}, distance: %{meters: distance_meters}}} = page_opts,
+    #        filters_acc,
+    #        current_user
+    #      ) do
+    #   intents_filter_next(
+    #     :geolocation,
+    #     # TODO: `lat` and `long` are `Decimal` in the API, so convert them to floats here
+    #     {:near_point, %Geo.Point{coordinates: {lat, long}, srid: 4326}, :distance_meters, distance_meters},
+    #     page_opts,
+    #     filters_acc,
+    #     current_user
+    #   )
+    # end
+    #
+    # defp intents_filter_list(%{geolocation: %{near_address: address} = geolocation} = page_opts, filters_acc, current_user) do
+    #   with {:ok, coords} <- Geocoder.call(address) do
+    #     intents_filter_list(
+    #       Map.merge(page_opts, %{
+    #         geolocation:
+    #           Map.merge(geolocation, %{
+    #             near_point: %{lat: coords.lat, long: coords.lon},
+    #             distance: Map.get(geolocation, :distance, %{meters: @radius_default_distance})
+    #           })
+    #       }),
+    #       filters_acc,
+    #       current_user
+    #     )
+    #   else
+    #     _ -> intents_filter_next(:geolocation, [], page_opts, filters_acc, current_user)
+    #   end
+    # end
+    #
+    # defp intents_filter_list(%{geolocation: geolocation} = page_opts, filters_acc, current_user) do
+    #   intents_filter_list(
+    #     Map.merge(page_opts, %{
+    #       geolocation: Map.merge(geolocation, %{distance: %{meters: @radius_default_distance}})
+    #     }),
+    #     filters_acc,
+    #     current_user
+    #   )
+    # end
+    #
+    # defp intents_filter_list(%{search_string: text} = page_opts, filters_acc, current_user)
+    #      when is_binary(text),
+    #      do: intents_filter_next(:search_string, [search: text], page_opts, filters_acc, current_user)
+    #
+    # defp intents_filter_list(_, filters_acc, _current_user), do: filters_acc
+    #
+    # defp intents_filter_next(param_remove, filter_add, page_opts, filters_acc, current_user)
+    #      when is_list(param_remove) and is_list(filter_add) do
+    #   intents_filter_list(Map.drop(page_opts, param_remove), filters_acc ++ filter_add, current_user)
+    # end
+    #
+    # defp intents_filter_next(param_remove, filter_add, page_opts, filters_acc, current_user)
+    #      when not is_list(filter_add) do
+    #   intents_filter_next(param_remove, [filter_add], page_opts, filters_acc, current_user)
+    # end
+    #
+    # defp intents_filter_next(param_remove, filter_add, page_opts, filters_acc, current_user)
+    #      when not is_list(param_remove) do
+    #   intents_filter_next([param_remove], filter_add, page_opts, filters_acc, current_user)
+    # end
+    #
+    # defp id_or_me(["me"], current_user),
+    #   do: Types.uid(current_user) || raise(Bonfire.Fail.Auth, :needs_login)
+    #
+    # defp id_or_me(id, _), do: id
 
     # TODO: unused since the `offersPages` and `needsPages` fields were replaced by the `offers` and `needs` connections
     # def offers(page_opts, info) do
@@ -458,20 +269,30 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
       Intents.by_id(id, GraphQL.current_user(info))
     end
 
-    def agent_intents(%{id: agent}, %{} = _page_opts, info) do
-      intents_filtered(%{agent: agent}, info)
+    @doc "The `intents` edge of an agent, narrowed by `AgentIntentFilterParams`, in SQL with the user's boundaries."
+    def agent_intents(%{id: agent}, args, info) do
+      agent_intents_list([agent_id: agent], args, info)
     end
 
-    def agent_intents(_, _page_opts, _info) do
+    def agent_intents(_, _args, _info) do
       {:ok, nil}
     end
 
-    def provider_intents(%{id: provider}, %{} = _page_opts, info) do
-      intents_filtered(%{provider: provider}, info)
+    def provider_intents(%{id: provider}, args, info) do
+      agent_intents_list([provider_id: provider], args, info)
     end
 
-    def provider_intents(_, _page_opts, _info) do
+    def provider_intents(_, _args, _info) do
       {:ok, nil}
+    end
+
+    defp agent_intents_list(base_filters, args, info) do
+      current_user = GraphQL.current_user(info)
+
+      Intents.many(
+        [:default, user: current_user] ++
+          base_filters ++ QueryFilters.from_params(Map.get(args, :filter), current_user)
+      )
     end
 
     def agent_intents_edge(%{id: agent}, %{} = page_opts, info) do

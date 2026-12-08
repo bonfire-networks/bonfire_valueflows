@@ -36,9 +36,9 @@ defmodule ValueFlows.Proposal.FederateTest do
 
       intent = fake_intent!(user)
 
-      fake_proposed_intent!(proposal, intent)
+      fake_publishes!(user, proposal, intent)
 
-      fake_proposed_to!(fake_agent!(), proposal)
+      fake_proposed_to!(user, proposal, fake_agent!())
 
       # IO.inspect(pre_fed: proposal)
 

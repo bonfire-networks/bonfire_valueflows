@@ -19,10 +19,11 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
     # alias Bonfire.Common.Enums
     # alias Bonfire.Common.Needles
 
-    alias ValueFlows.Util
+    # alias ValueFlows.Util
     alias ValueFlows.Process
     alias ValueFlows.Process.Processes
     alias ValueFlows.Process.Queries
+    alias ValueFlows.Util.QueryFilters
 
     # alias Bonfire.API.GraphQL.CommonResolver
 
@@ -68,30 +69,58 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
     #   Processes.many([:default])
     # end
 
-    @doc "Resolves the `processes` Relay connection: one query per page, plus a count only when `pageInfo.totalCount` is requested. Only processes the user may see are listed and counted."
+    @doc "Resolves the `processes` Relay connection, narrowed by vf-graphql's `filter` (`ProcessFilterParams`): one query per page, plus a count only when `pageInfo.totalCount` is requested. Only processes the user may see are listed and counted."
     def processes_connection(args, info) do
-      Queries.query(Process, [:default, user: GraphQL.current_user(info)])
+      current_user = GraphQL.current_user(info)
+
+      Queries.query(
+        Process,
+        [:default, user: current_user] ++
+          QueryFilters.from_params(Map.get(args, :filter), current_user)
+      )
       |> GraphQL.Pagination.connection_paginate_with_count(args, info)
     end
 
-    def track(process, attrs, info) do
+    # TODO: unused since vf-graphql's `previous` and `next` replaced `track` and `trace` on a process
+    # def track(process, attrs, info) do
+    #   ResolveField.run(%ResolveField{
+    #     module: __MODULE__,
+    #     fetcher: :fetch_track_process,
+    #     context: {process, attrs},
+    #     info: info
+    #   })
+    # end
+    #
+    # def trace(process, attrs, info) do
+    #   ResolveField.run(%ResolveField{
+    #     module: __MODULE__,
+    #     fetcher: :fetch_trace_process,
+    #     context: {process, attrs},
+    #     info: info
+    #   })
+    # end
+
+    @doc "The economic events that are inputs of the process (one step back)."
+    def previous(process, _, info) do
       ResolveField.run(%ResolveField{
         module: __MODULE__,
-        fetcher: :fetch_track_process,
-        context: {process, attrs},
+        fetcher: :fetch_previous_process,
+        context: process,
         info: info
       })
     end
 
-    def trace(process, attrs, info) do
+    @doc "The economic events that are outputs of the process (one step forward)."
+    def next(process, _, info) do
       ResolveField.run(%ResolveField{
         module: __MODULE__,
-        fetcher: :fetch_trace_process,
-        context: {process, attrs},
+        fetcher: :fetch_next_process,
+        context: process,
         info: info
       })
     end
 
+    # TODO: no GraphQL field uses this since the `processes` edge of an agent filters in SQL with `AgentProcessFilterParams`; its Bonfire-only params (`tag_ids`) have no vf-graphql filter
     def processes_filtered(page_opts, _ \\ nil) do
       # IO.inspect(processes_filtered: page_opts)
       processes_filter(page_opts, [])
@@ -156,80 +185,142 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
       processes_filter_next([param_remove], filter_add, page_opts, filters_acc)
     end
 
-    def fetch_track_process(_, {process, attrs}) do
-      Processes.track(process, Map.get(attrs, :recurse_limit))
-    end
+    # TODO: unused since vf-graphql's `previous` and `next` replaced `track` and `trace` on a process
+    # def fetch_track_process(_, {process, attrs}) do
+    #   Processes.track(process, Map.get(attrs, :recurse_limit))
+    # end
+    #
+    # def fetch_track_process(_, process) do
+    #   Processes.track(process)
+    # end
+    #
+    # def fetch_trace_process(_, {process, attrs}) do
+    #   Processes.trace(process, Map.get(attrs, :recurse_limit))
+    # end
+    #
+    # def fetch_trace_process(_, process) do
+    #   Processes.trace(process)
+    # end
 
-    def fetch_track_process(_, process) do
-      Processes.track(process)
-    end
+    # a recurse limit of 1 stops the engines after the first step
+    def fetch_previous_process(_, process), do: Processes.trace(process, 1)
 
-    def fetch_trace_process(_, {process, attrs}) do
-      Processes.trace(process, Map.get(attrs, :recurse_limit))
-    end
+    def fetch_next_process(_, process), do: Processes.track(process, 1)
 
-    def fetch_trace_process(_, process) do
-      Processes.trace(process)
-    end
+    @doc "The intents that are inputs of the process, narrowed by `ProcessIntentFilterParams` in SQL with the user's boundaries."
+    def intended_inputs(process, args, info),
+      do: process_flows(ValueFlows.Planning.Intent.Intents, :input_of_id, process, args, info)
 
-    def intended_inputs(process, %{filter: search_params}, _) do
-      Processes.intended_inputs(process, parse_search_params(search_params))
-    end
+    def intended_outputs(process, args, info),
+      do: process_flows(ValueFlows.Planning.Intent.Intents, :output_of_id, process, args, info)
 
-    def intended_inputs(process, %{action: action_id}, _)
-        when is_binary(action_id) do
-      Processes.intended_inputs(process, action_id: action_id)
-    end
-
-    def intended_inputs(process, %{}, _info) do
-      Processes.intended_inputs(process)
-    end
-
-    def intended_outputs(process, %{filter: search_params}, _) do
-      Processes.intended_outputs(process, parse_search_params(search_params))
-    end
-
-    def intended_outputs(process, %{action: action_id}, _)
-        when is_binary(action_id) do
-      Processes.intended_outputs(process, action_id: action_id)
-    end
-
-    def intended_outputs(process, %{} = _params, _info) do
-      Processes.intended_outputs(process)
-    end
-
-    defp parse_search_params(search_params) do
-      search_params
-      |> Enums.map_key_replace_existing(:action, :action_id)
-      |> Enums.map_key_replace_existing(:provider, :provider_id)
-      |> Enums.map_key_replace_existing(:receiver, :receiver_id)
-      |> Enums.map_key_replace_existing(:search_string, :search)
-      |> Enums.map_key_replace_existing(
-        :classified_as,
-        :tag_ids,
-        Util.maybe_classification_id(
-          nil,
-          Map.get(search_params, :classified_as)
+    @doc "The commitments that are inputs of the process, narrowed by `ProcessCommitmentFilterParams`."
+    def committed_inputs(process, args, info),
+      do:
+        process_flows(
+          ValueFlows.Planning.Commitment.Commitments,
+          :input_of_id,
+          process,
+          args,
+          info
         )
+
+    def committed_outputs(process, args, info),
+      do:
+        process_flows(
+          ValueFlows.Planning.Commitment.Commitments,
+          :output_of_id,
+          process,
+          args,
+          info
+        )
+
+    @doc "The economic events that are inputs of the process, narrowed by `ProcessEventFilterParams`."
+    def observed_inputs(process, args, info),
+      do:
+        process_flows(ValueFlows.EconomicEvent.EconomicEvents, :input_of_id, process, args, info)
+
+    def observed_outputs(process, args, info),
+      do:
+        process_flows(ValueFlows.EconomicEvent.EconomicEvents, :output_of_id, process, args, info)
+
+    @doc "The economic events that are inputs of the process and fulfill no commitment."
+    def unplanned_inputs(process, args, info),
+      do:
+        process_flows(
+          ValueFlows.EconomicEvent.EconomicEvents,
+          :input_of_id,
+          process,
+          args,
+          info,
+          [:unplanned]
+        )
+
+    @doc "The economic events that are outputs of the process and fulfill no commitment."
+    def unplanned_outputs(process, args, info),
+      do:
+        process_flows(
+          ValueFlows.EconomicEvent.EconomicEvents,
+          :output_of_id,
+          process,
+          args,
+          info,
+          [:unplanned]
+        )
+
+    defp process_flows(context, flow_filter, %{id: id}, args, info, extra_filters \\ []) do
+      current_user = GraphQL.current_user(info)
+
+      context.many(
+        [:default, {:user, current_user}, {flow_filter, id}] ++
+          extra_filters ++
+          QueryFilters.from_params(Map.get(args, :filter), current_user)
       )
-      |> Keyword.new()
     end
 
-    def inputs(process, %{action: action_id}, _) when is_binary(action_id) do
-      Processes.inputs(process, action_id)
-    end
-
-    def inputs(process, _, _) do
-      Processes.inputs(process)
-    end
-
-    def outputs(process, %{action: action_id}, _) when is_binary(action_id) do
-      Processes.outputs(process, action_id)
-    end
-
-    def outputs(process, _, _) do
-      Processes.outputs(process)
-    end
+    # TODO: unused since vf-graphql's `observedInputs` and `observedOutputs` (with `filter`) replaced `inputs(action)` and `outputs(action)`; also `intendedInputs(action, filter: IntentSearchParams)` and its Bonfire-only params
+    # def intended_inputs(process, %{filter: search_params}, _) do
+    #   Processes.intended_inputs(process, parse_search_params(search_params))
+    # end
+    #
+    # def intended_inputs(process, %{action: action_id}, _)
+    #     when is_binary(action_id) do
+    #   Processes.intended_inputs(process, action_id: action_id)
+    # end
+    #
+    # def intended_inputs(process, %{}, _info) do
+    #   Processes.intended_inputs(process)
+    # end
+    #
+    # defp parse_search_params(search_params) do
+    #   search_params
+    #   |> Enums.map_key_replace_existing(:action, :action_id)
+    #   |> Enums.map_key_replace_existing(:provider, :provider_id)
+    #   |> Enums.map_key_replace_existing(:receiver, :receiver_id)
+    #   |> Enums.map_key_replace_existing(:search_string, :search)
+    #   |> Enums.map_key_replace_existing(
+    #     :classified_as,
+    #     :tag_ids,
+    #     Util.maybe_classification_id(nil, Map.get(search_params, :classified_as))
+    #   )
+    #   |> Keyword.new()
+    # end
+    #
+    # def inputs(process, %{action: action_id}, _) when is_binary(action_id) do
+    #   Processes.inputs(process, action_id)
+    # end
+    #
+    # def inputs(process, _, _) do
+    #   Processes.inputs(process)
+    # end
+    #
+    # def outputs(process, %{action: action_id}, _) when is_binary(action_id) do
+    #   Processes.outputs(process, action_id)
+    # end
+    #
+    # def outputs(process, _, _) do
+    #   Processes.outputs(process)
+    # end
 
     ## fetchers
 
@@ -243,8 +334,14 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
       ])
     end
 
-    def creator_processes(%{id: creator}, _page_opts, _info) do
-      processes_filtered(%{agent: creator})
+    @doc "The `processes` edge of an agent, narrowed by `AgentProcessFilterParams`, in SQL with the user's boundaries."
+    def creator_processes(%{id: creator}, args, info) do
+      current_user = GraphQL.current_user(info)
+
+      Processes.many(
+        [:default, user: current_user, agent_id: creator] ++
+          QueryFilters.from_params(Map.get(args, :filter), current_user)
+      )
     end
 
     def creator_processes(_, _page_opts, _info) do

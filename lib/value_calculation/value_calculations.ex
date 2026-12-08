@@ -26,9 +26,9 @@ defmodule ValueFlows.ValueCalculation.ValueCalculations do
   def apply_to(%EconomicEvent{} = event, %ValueCalculation{formula: formula} = _calc) do
     # TODO: consider other libs like https://github.com/narrowtux/abacus
     # see https://elixirforum.com/t/expression-evaluate-user-input-expressions/61126
-    # TODO: the result should stay a Decimal now that measures are decimals (it is converted to a float, and cast back to a decimal when the reciprocal event is saved)
+    # the result stays a Decimal, as measures are decimals (a float conversion would lose digits)
     Formula2.parse_and_eval(formula, formula_env(event))
-    ~> Formula2.decimal_to_float()
+    # ~> Formula2.decimal_to_float()
   end
 
   def create(%{} = user, attrs) do
@@ -77,7 +77,7 @@ defmodule ValueFlows.ValueCalculation.ValueCalculations do
                order: :id,
                limit: 1
              ]) do
-          {:ok, x} -> repo().preload(x, [:result_phenomenon])
+          {:ok, x} -> repo().preload(x, result_phenomenon: :extra_info)
           _ -> nil
         end
       end
@@ -86,16 +86,20 @@ defmodule ValueFlows.ValueCalculation.ValueCalculations do
       %{
         "resourceQuantity" => event.resource_quantity.has_numerical_value,
         "effortQuantity" => event.effort_quantity.has_numerical_value,
-        "quality" =>
-          if is_nil(observation) do
-            0
-          else
-            observation.result_phenomenon.extra_info["formula_quantifier"]
-          end
+        "quality" => quality(observation)
       },
       &Formula2.float_to_decimal/1
     )
   end
+
+  # a phenomenon keeps its `formula_quantifier` in the `info` of its `extra_info`
+  defp quality(%{
+         result_phenomenon: %{extra_info: %{info: %{"formula_quantifier" => quantifier}}}
+       })
+       when not is_nil(quantifier),
+       do: quantifier
+
+  defp quality(_observation), do: 0
 
   defp prepare_formula(%{formula: formula}) do
     Formula2.parse_and_validate(formula, formula_context(:event), formula2_options())

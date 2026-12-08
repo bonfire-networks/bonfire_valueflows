@@ -55,6 +55,14 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
       {:ok, nil}
     end
 
+    # a process specification, for the types that have a `stage_id`
+    def fetch_stage_edge(%{stage_id: id} = thing, _, _) when is_binary(id) do
+      thing = repo().preload(thing, :stage)
+      {:ok, Map.get(thing, :stage)}
+    end
+
+    def fetch_stage_edge(_, _, _), do: {:ok, nil}
+
     def available_quantity_edge(%{available_quantity_id: id} = thing, _, _)
         when not is_nil(id) do
       thing = repo().preload(thing, available_quantity: [:unit])

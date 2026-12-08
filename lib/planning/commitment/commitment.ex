@@ -12,6 +12,7 @@ defmodule ValueFlows.Planning.Commitment do
   alias Bonfire.Geolocate.Geolocation
   alias ValueFlows.Knowledge.Action
   alias ValueFlows.Knowledge.ResourceSpecification
+  alias ValueFlows.Knowledge.ProcessSpecification
   alias ValueFlows.EconomicResource
   alias ValueFlows.Process
 
@@ -45,12 +46,16 @@ defmodule ValueFlows.Planning.Commitment do
     field(:deletable, :boolean, default: false)
 
     field(:note, :string)
-    field(:agreed_in, :string)
+    # field(:agreed_in, :string) # agreed_in removed from VF 1.0, replaced by Agreement links
+
+    field(:state, :string)
+    belongs_to(:stage, ProcessSpecification)
 
     # inScopeOf
     belongs_to(:context, Needle.Pointer)
 
-    # belongs_to :clause_of, Agreement
+    belongs_to(:clause_of, ValueFlows.Agreement)
+    belongs_to(:reciprocal_clause_of, ValueFlows.Agreement)
 
     belongs_to(:at_location, Geolocation)
 
@@ -76,8 +81,8 @@ defmodule ValueFlows.Planning.Commitment do
       resource_classified_as resource_conforms_to_id resource_inventoried_as_id
       resource_quantity_id effort_quantity_id
       has_beginning has_end has_point_in_time due
-      finished note agreed_in
-      context_id at_location_id
+      finished note state stage_id
+      context_id at_location_id clause_of_id reciprocal_clause_of_id
       deleted_at disabled_at
     ]a
 

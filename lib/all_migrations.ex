@@ -26,10 +26,20 @@ defmodule ValueFlows.AllMigrations do
     # ValueFlows.Planning.Satisfaction.Migrations.up() - removed: a later migration drops the table; on a fresh install the import_commitment_satisfaction migration still creates it before the satisfies copy reads it
     ValueFlows.Planning.Satisfies.Migrations.up()
 
+    ValueFlows.Proposal.Publishes.Migrations.up()
+    ValueFlows.Proposal.ProposedToAgents.Migrations.up()
+    ValueFlows.ProposalList.Migrations.up()
+
     ValueFlows.Agreement.Migrations.up()
+    ValueFlows.AgreementBundle.Migrations.up()
+
+    ValueFlows.Planning.Fulfills.Migrations.up()
   end
 
   def down do
+    # first: its foreign keys reference the event and commitment tables
+    ValueFlows.Planning.Fulfills.Migrations.down()
+
     ValueFlows.Planning.Intent.Migrations.down()
 
     ValueFlows.Proposal.Migrations.down()
@@ -43,8 +53,12 @@ defmodule ValueFlows.AllMigrations do
 
     ValueFlows.ValueCalculation.Migrations.down()
 
+    ValueFlows.AgreementBundle.Migrations.down()
     ValueFlows.Agreement.Migrations.down()
     ValueFlows.Planning.Satisfies.Migrations.down()
+    ValueFlows.Proposal.Publishes.Migrations.down()
+    ValueFlows.Proposal.ProposedToAgents.Migrations.down()
+    ValueFlows.ProposalList.Migrations.down()
 
     ValueFlows.Claim.Migrations.down()
     ValueFlows.Planning.Commitment.Migrations.down()

@@ -13,10 +13,10 @@ defmodule ValueFlows.Proposal do
   alias Ecto.Changeset
 
   alias ValueFlows.Proposal
-  alias ValueFlows.Proposal.ProposedIntent
-  alias ValueFlows.Proposal.ProposedTo
+  # alias ValueFlows.Proposal.ProposedIntent
+  # alias ValueFlows.Proposal.ProposedTo
 
-  alias ValueFlows.Planning.Intent
+  # alias ValueFlows.Planning.Intent
 
   # @type t :: %__MODULE__{}
 
@@ -41,30 +41,37 @@ defmodule ValueFlows.Proposal do
 
     field(:unit_based, :boolean, default: false)
 
+    # "offer" or "request"
+    field(:purpose, :string)
+
     belongs_to(:creator, ValueFlows.Util.user_schema())
 
     belongs_to(:context, Needle.Pointer)
 
     belongs_to(:eligible_location, Bonfire.Geolocate.Geolocation)
 
-    has_many(:publishes, ProposedIntent, foreign_key: :published_in_id)
+    # disabled: `ProposedIntent` is replaced by the links in `vf_proposal_publishes`, read with `ValueFlows.Proposal.Publishes`
+    # has_many(:publishes, ProposedIntent, foreign_key: :published_in_id)
+    #
+    # many_to_many(:publishes_intents, Intent,
+    #   join_through: ProposedIntent,
+    #   join_keys: [published_in_id: :id, publishes_id: :id]
+    # )
 
-    many_to_many(:publishes_intents, Intent,
-      join_through: ProposedIntent,
-      join_keys: [published_in_id: :id, publishes_id: :id]
-    )
-
-    many_to_many(:proposed_to, Needle.Pointer,
-      join_through: ProposedTo,
-      join_keys: [proposed_id: :id, proposed_to_id: :id]
-    )
+    # disabled: `ProposedTo` is replaced by the links in `vf_proposed_to_agent`, read with `ValueFlows.Proposal.ProposedToAgents`
+    # many_to_many(:proposed_to, Needle.Pointer,
+    #   join_through: ProposedTo,
+    #   join_keys: [proposed_id: :id, proposed_to_id: :id]
+    # )
 
     timestamps(inserted_at: false)
   end
 
   @required ~w(name is_public)a
   @cast @required ++
-          ~w(note has_beginning has_end unit_based eligible_location_id context_id)a
+          ~w(note has_beginning has_end unit_based purpose eligible_location_id context_id)a
+
+  @purposes ~w(offer request)
 
   def create_changeset(
         %{} = creator,
@@ -89,6 +96,7 @@ defmodule ValueFlows.Proposal do
 
   defp common_changeset(changeset) do
     changeset
+    |> Changeset.validate_inclusion(:purpose, @purposes)
     |> change_public()
     |> Changeset.foreign_key_constraint(
       :eligible_location,

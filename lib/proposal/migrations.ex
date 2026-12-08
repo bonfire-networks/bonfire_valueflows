@@ -48,6 +48,46 @@ defmodule ValueFlows.Proposal.Migrations do
     end
   end
 
+  @view "vf_proposal_view"
+  # the mixin columns the view takes from `bonfire_data_time_span`, as the migration that made the view has them
+  @view_mixins [{"bonfire_data_time_span", ["has_beginning", "has_end"], required: true}]
+
+  @doc "Adds the `purpose` column to the table. The view selects the table's columns as they were when it was made, so it is made again with the new one."
+  def add_purpose do
+    drop_mixin_view(@view)
+
+    alter table(@proposal_table) do
+      add_if_not_exists(:purpose, :string)
+    end
+
+    recreate_view()
+  end
+
+  @doc "Undoes `add_purpose/0`."
+  def remove_purpose do
+    drop_mixin_view(@view)
+
+    alter table(@proposal_table) do
+      remove_if_exists(:purpose, :string)
+    end
+
+    recreate_view()
+  end
+
+  defp recreate_view do
+    # the table's columns as they are once the queued commands have run
+    flush()
+
+    columns =
+      repo().query!(
+        "select column_name from information_schema.columns where table_name = $1 and table_schema = current_schema() order by ordinal_position",
+        [@proposal_table]
+      ).rows
+      |> List.flatten()
+
+    create_mixin_view(@proposal_table, @view, columns, @view_mixins)
+  end
+
   def down do
     drop_pointable_table(ValueFlows.Proposal.ProposedTo)
     drop_pointable_table(ValueFlows.Proposal.ProposedIntent)

@@ -143,6 +143,39 @@ defmodule ValueFlows.Proposal.Queries do
     )
   end
 
+  def filter(q, {:search, text}) when is_binary(text) do
+    where(q, [proposal: c], ilike(c.name, ^"%#{text}%") or ilike(c.note, ^"%#{text}%"))
+  end
+
+  def filter(q, {:purpose, {purpose, true}}) when is_binary(purpose) do
+    where(q, [proposal: c], c.purpose == ^purpose)
+  end
+
+  def filter(q, {:purpose, {purpose, false}}) when is_binary(purpose) do
+    where(q, [proposal: c], is_nil(c.purpose) or c.purpose != ^purpose)
+  end
+
+  def filter(q, {:purpose, purpose}) when is_binary(purpose) do
+    where(q, [proposal: c], c.purpose == ^purpose)
+  end
+
+  # vf-graphql's `active`: a proposal that has begun and not ended (a missing date is open ended), or any other for `false`
+  def filter(q, {:active, true}) do
+    now = DateTime.utc_now()
+
+    where(
+      q,
+      [proposal: c],
+      (is_nil(c.has_beginning) or c.has_beginning <= ^now) and
+        (is_nil(c.has_end) or c.has_end > ^now)
+    )
+  end
+
+  def filter(q, {:active, false}) do
+    now = DateTime.utc_now()
+    where(q, [proposal: c], c.has_beginning > ^now or c.has_end <= ^now)
+  end
+
   ## by ordering
 
   def filter(q, {:order, :id}) do

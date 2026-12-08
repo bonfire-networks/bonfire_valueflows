@@ -217,6 +217,10 @@ defmodule ValueFlows.EconomicResource.Queries do
     where(q, [resource: c], c.state_id == ^id)
   end
 
+  def filter(q, {:stage_id, id}) when is_binary(id) do
+    where(q, [resource: c], c.stage_id == ^id)
+  end
+
   def filter(q, {:tracking_identifier, id}) when is_binary(id) do
     where(q, [resource: c], c.tracking_identifier == ^id)
   end

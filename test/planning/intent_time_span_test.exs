@@ -42,13 +42,13 @@ defmodule ValueFlows.Planning.IntentTimeSpanTest do
     assert DateTime.compare(read, @begin_a) == :eq
   end
 
-  test "a proposal's published intent is preloaded with its has_beginning" do
+  test "a proposal's published intent is read with its has_beginning" do
     user = fake_agent!()
     intent = intent_beginning(user, @begin_a)
-    proposed_intent = fake_proposed_intent!(fake_proposal!(user), intent)
+    proposal = fake_proposal!(user)
+    fake_publishes!(user, proposal, intent)
 
-    assert %Intent{has_beginning: read} =
-             Repo.preload(proposed_intent, :publishes, force: true).publishes
+    assert [%Intent{has_beginning: read}] = ValueFlows.Proposal.Publishes.publishes(proposal)
 
     assert DateTime.compare(read, @begin_a) == :eq
   end

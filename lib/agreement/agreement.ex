@@ -15,6 +15,9 @@ defmodule ValueFlows.Agreement do
     # inScopeOf
     belongs_to(:context, Needle.Pointer)
 
+    # bundledIn, at most one
+    belongs_to(:bundled_in, ValueFlows.AgreementBundle)
+
     belongs_to(:creator, ValueFlows.Util.user_schema())
   end
 

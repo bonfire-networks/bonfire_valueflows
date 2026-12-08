@@ -134,6 +134,12 @@ defmodule ValueFlows.Planning.Commitment.Queries do
   def filter(q, {:receiver_id, ids}) when is_list(ids),
     do: where(q, [commitment: c], c.receiver_id in ^ids)
 
+  def filter(q, {:clause_of_id, id}) when is_binary(id),
+    do: where(q, [commitment: c], c.clause_of_id == ^id)
+
+  def filter(q, {:reciprocal_clause_of_id, id}) when is_binary(id),
+    do: where(q, [commitment: c], c.reciprocal_clause_of_id == ^id)
+
   def filter(q, {:action_id, ids}) when is_list(ids),
     do: where(q, [commitment: c], c.action_id in ^ids)
 
@@ -186,6 +192,31 @@ defmodule ValueFlows.Planning.Commitment.Queries do
 
   def filter(q, {:input_of_id, id}) when is_binary(id),
     do: where(q, [commitment: c], c.input_of_id == ^id)
+
+  def filter(q, {:stage_id, id}) when is_binary(id),
+    do: where(q, [commitment: c], c.stage_id == ^id)
+
+  def filter(q, {:resource_conforms_to_id, ids}) when is_list(ids),
+    do: where(q, [commitment: c], c.resource_conforms_to_id in ^ids)
+
+  def filter(q, {:resource_conforms_to_id, id}) when is_binary(id),
+    do: where(q, [commitment: c], c.resource_conforms_to_id == ^id)
+
+  def filter(q, {:start_date, start_date}),
+    do:
+      where(
+        q,
+        [commitment: c],
+        c.has_point_in_time >= ^start_date or c.has_beginning >= ^start_date
+      )
+
+  def filter(q, {:end_date, end_date}),
+    do:
+      where(
+        q,
+        [commitment: c],
+        c.has_point_in_time < ^end_date or c.has_end < ^end_date
+      )
 
   # order
   def filter(q, {:order, [desc: key]}) when is_atom(key),

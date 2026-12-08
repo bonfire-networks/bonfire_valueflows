@@ -16,6 +16,7 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
     alias ValueFlows.EconomicEvent
     alias ValueFlows.EconomicEvent.EconomicEvents
     alias ValueFlows.EconomicEvent.Queries
+    alias ValueFlows.Util.QueryFilters
 
     ## resolvers
 
@@ -60,12 +61,19 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
     #   EconomicEvents.many([:default])
     # end
 
-    @doc "Resolves the `economicEvents` Relay connection: one query per page, plus a count only when `pageInfo.totalCount` is requested. Only events the user may see are listed and counted."
+    @doc "Resolves the `economicEvents` Relay connection, narrowed by vf-graphql's `filter` (`EconomicEventFilterParams`): one query per page, plus a count only when `pageInfo.totalCount` is requested. Only events the user may see are listed and counted."
     def events_connection(args, info) do
-      Queries.query(EconomicEvent, [:default, user: GraphQL.current_user(info)])
+      current_user = GraphQL.current_user(info)
+
+      Queries.query(
+        EconomicEvent,
+        [:default, user: current_user] ++
+          QueryFilters.from_params(Map.get(args, :filter), current_user)
+      )
       |> GraphQL.Pagination.connection_paginate_with_count(args, info)
     end
 
+    # TODO: no GraphQL field uses this since `economicEventsFiltered` was dropped for `economicEvents(filter)`; its Bonfire-only params (`tag_ids`, `at_location`, `geolocation`) have no vf-graphql filter
     def events_filtered(page_opts, _ \\ nil) do
       events_filter(page_opts, [])
     end
@@ -231,7 +239,32 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
       })
     end
 
+    @doc "The processes and resources one step back from the event."
+    def previous(event, _, info) do
+      ResolveField.run(%ResolveField{
+        module: __MODULE__,
+        fetcher: :fetch_previous,
+        context: event,
+        info: info
+      })
+    end
+
+    @doc "The processes and resources one step forward from the event."
+    def next(event, _, info) do
+      ResolveField.run(%ResolveField{
+        module: __MODULE__,
+        fetcher: :fetch_next,
+        context: event,
+        info: info
+      })
+    end
+
     ## fetchers
+
+    # a recurse limit of 1 stops the engines after the first step
+    def fetch_previous(_, event), do: EconomicEvents.trace(event, 1)
+
+    def fetch_next(_, event), do: EconomicEvents.track(event, 1)
 
     def fetch_event(info, id) do
       EconomicEvents.one([
@@ -243,8 +276,14 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
       ])
     end
 
-    def agent_events(%{id: agent}, %{} = _page_opts, _info) do
-      events_filtered(%{agent: agent})
+    @doc "The `economicEvents` edge of an agent, narrowed by `AgentEventFilterParams`, in SQL with the user's boundaries."
+    def agent_events(%{id: agent}, args, info) do
+      current_user = GraphQL.current_user(info)
+
+      EconomicEvents.many(
+        [:default, user: current_user, agent_id: agent] ++
+          QueryFilters.from_params(Map.get(args, :filter), current_user)
+      )
     end
 
     def agent_events(_, _page_opts, _info) do
@@ -359,6 +398,18 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
       {:ok, nil}
     end
 
+    def fetch_to_location_edge(%{to_location_id: id} = thing, _, _) when not is_nil(id) do
+      thing = repo().preload(thing, :to_location)
+
+      if module = Bonfire.Common.Extend.maybe_module(Bonfire.Geolocate.Geolocations) do
+        {:ok, module.populate_coordinates(Map.get(thing, :to_location))}
+      else
+        {:ok, Map.get(thing, :to_location)}
+      end
+    end
+
+    def fetch_to_location_edge(_, _, _), do: {:ok, nil}
+
     def fetch_triggered_by_edge(%{triggered_by_id: id} = thing, _, _)
         when is_binary(id) do
       thing = repo().preload(thing, :triggered_by)
@@ -389,6 +440,7 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
 
     def create_event(%{event: event_attrs} = params, info) do
       {intent_ids, event_attrs} = Map.pop(event_attrs, :satisfies)
+      {commitment_ids, event_attrs} = Map.pop(event_attrs, :fulfills)
 
       repo().transact_with(fn ->
         with {:ok, user} <- GraphQL.current_user_or_not_logged_in(info),
@@ -398,7 +450,8 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
              event_attrs = Map.merge(event_attrs, %{is_public: true}),
              {:ok, %{economic_event: event} = created} <-
                EconomicEvents.create(user, event_attrs, params),
-             {:ok, _} <- ValueFlows.Planning.Satisfies.replace(user, event, intent_ids) do
+             {:ok, _} <- ValueFlows.Planning.Satisfies.replace(user, event, intent_ids),
+             {:ok, _} <- ValueFlows.Planning.Fulfills.replace(user, event, commitment_ids) do
           {:ok, created}
         end
       end)
@@ -407,6 +460,7 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
     # in one transaction, so that a refused list of links leaves the other changes unsaved
     def update_event(%{event: %{id: id} = changes}, info) do
       {intent_ids, changes} = Map.pop(changes, :satisfies)
+      {commitment_ids, changes} = Map.pop(changes, :fulfills)
 
       repo().transact_with(fn ->
         with {:ok, user} <- GraphQL.current_user_or_not_logged_in(info),
@@ -415,7 +469,8 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
                EconomicEvents.update(user, event, changes,
                  upload: &Bonfire.API.GraphQL.CommonResolver.maybe_upload(user, &1, info)
                ),
-             {:ok, _} <- ValueFlows.Planning.Satisfies.replace(user, event, intent_ids) do
+             {:ok, _} <- ValueFlows.Planning.Satisfies.replace(user, event, intent_ids),
+             {:ok, _} <- ValueFlows.Planning.Fulfills.replace(user, event, commitment_ids) do
           {:ok, %{economic_event: event}}
         end
       end)

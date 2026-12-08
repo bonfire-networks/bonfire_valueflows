@@ -33,7 +33,7 @@ defmodule ValueFlows.GuestGraphQLAccessTest do
     assert guest_ok?(guest_run("{ processes { edges { node { id } } } }"))
   end
 
-  test "a guest can query a task (intent), the list of tasks, offers and needs" do
+  test "a guest can query a task (intent), the list of tasks, and the offers and requests (proposals)" do
     user = fake_agent!()
     intent = fake_intent!(user)
 
@@ -42,8 +42,8 @@ defmodule ValueFlows.GuestGraphQLAccessTest do
            )
 
     assert guest_ok?(guest_run("{ intents { edges { node { id } } } }"))
-    assert guest_ok?(guest_run("{ offers { edges { node { id } } } }"))
-    assert guest_ok?(guest_run("{ needs { edges { node { id } } } }"))
+    assert guest_ok?(guest_run("{ offers { edges { node { id purpose } } } }"))
+    assert guest_ok?(guest_run("{ requests { edges { node { id purpose } } } }"))
   end
 
   test "control: other ValueFlows queries still ask a guest to log in" do

@@ -15,6 +15,12 @@ if Code.ensure_loaded?(ValueFlows.Observe.Simulate) do
 
     alias Decimal, as: D
 
+    # a new observable property is filed under the root that observe seeds (with the grant for local users to create under it), as an instance has it once migrated, and creating one is `:not_found` without it
+    setup do
+      ValueFlows.Observe.Seeds.up(nil)
+      :ok
+    end
+
     describe "create a reciprocal event" do
       test "that has a matching action" do
         user = fake_agent!()
@@ -23,6 +29,8 @@ if Code.ensure_loaded?(ValueFlows.Observe.Simulate) do
         calc =
           fake_value_calculation!(user, %{
             action: action.id,
+            # a random value action of "work" or "use" would put the result in the effort quantity instead
+            value_action: "raise",
             formula: "(+ 1 effortQuantity)"
           })
 
@@ -33,8 +41,10 @@ if Code.ensure_loaded?(ValueFlows.Observe.Simulate) do
         assert reciprocal = EconomicEvents.preload_all(reciprocal)
         assert reciprocal.action_id == calc.value_action_id
 
-        assert reciprocal.resource_quantity.has_numerical_value ==
-                 1.0 + reciprocal.effort_quantity.has_numerical_value
+        assert D.equal?(
+                 reciprocal.resource_quantity.has_numerical_value,
+                 D.add(1, reciprocal.effort_quantity.has_numerical_value)
+               )
       end
 
       test "effort quantity if action is work or use" do
@@ -59,13 +69,10 @@ if Code.ensure_loaded?(ValueFlows.Observe.Simulate) do
 
         assert reciprocal = EconomicEvents.preload_all(reciprocal)
 
-        assert reciprocal.effort_quantity.has_numerical_value ==
-                 D.to_float(
-                   D.add(
-                     D.from_float(1.0),
-                     D.from_float(reciprocal.resource_quantity.has_numerical_value)
-                   )
-                 )
+        assert D.equal?(
+                 reciprocal.effort_quantity.has_numerical_value,
+                 D.add(1, reciprocal.resource_quantity.has_numerical_value)
+               )
       end
 
       test "use of quality" do
@@ -76,6 +83,8 @@ if Code.ensure_loaded?(ValueFlows.Observe.Simulate) do
         calc =
           fake_value_calculation!(user, %{
             action: action.id,
+            # a random value action of "work" or "use" would put the result in the effort quantity instead
+            value_action: "raise",
             formula: "(* quality resourceQuantity 2)"
           })
 
@@ -108,20 +117,21 @@ if Code.ensure_loaded?(ValueFlows.Observe.Simulate) do
 
         assert reciprocal = EconomicEvents.preload_all(reciprocal)
 
-        assert reciprocal.resource_quantity.has_numerical_value ==
-                 D.to_float(
+        assert D.equal?(
+                 reciprocal.resource_quantity.has_numerical_value,
+                 D.mult(
+                   D.from_float(phenon.formula_quantifier),
+                   # the formula multiplies the quantity of the original event, not the one it produces
                    D.mult(
-                     D.from_float(phenon.formula_quantifier),
-                     D.mult(
-                       D.from_float(reciprocal.resource_quantity.has_numerical_value),
-                       D.new(2)
-                     )
+                     event.resource_quantity.has_numerical_value,
+                     D.new(2)
                    )
                  )
+               )
       end
 
-      # not needed for current project
-      @skip
+      # TODO: no behaviour is defined for the side effects of a calculation's reciprocal event: it is created without the resource of the original event (`create_reciprocal_events/1` drops `resource_inventoried_as_id` and the quantity ids), so `EventSideEffects` has no resource to move on it. Write the assertions once that is specified.
+      @tag :skip
       test "side effects are computed correctly" do
         user = fake_agent!()
         action = action()

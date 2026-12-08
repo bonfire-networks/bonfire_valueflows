@@ -180,6 +180,74 @@ defmodule ValueFlows.Knowledge.ResourceSpecification.GraphQLTest do
     end
   end
 
+  describe "substitutable" do
+    test "is false when not given, and the value it was created with otherwise" do
+      user = fake_agent!()
+      conn = user_conn(user)
+      q = create_resource_specification_mutation(fields: [:substitutable])
+
+      assert default =
+               grumble_post_key(
+                 q,
+                 conn,
+                 :create_resource_specification,
+                 %{resource_specification: resource_specification_input()}
+               )["resourceSpecification"]
+
+      assert default["substitutable"] == false
+
+      assert created =
+               grumble_post_key(
+                 q,
+                 conn,
+                 :create_resource_specification,
+                 %{
+                   resource_specification:
+                     resource_specification_input(%{"substitutable" => true})
+                 }
+               )["resourceSpecification"]
+
+      assert created["substitutable"] == true
+
+      assert fetched =
+               grumble_post_key(
+                 resource_specification_query(fields: [:substitutable]),
+                 conn,
+                 :resource_specification,
+                 %{id: created["id"]}
+               )
+
+      assert fetched["substitutable"] == true
+    end
+
+    test "an update changes it, and leaves it when not given" do
+      user = fake_agent!()
+      conn = user_conn(user)
+      spec = fake_resource_specification!(user, %{substitutable: true})
+      q = update_resource_specification_mutation(fields: [:substitutable])
+
+      assert updated =
+               grumble_post_key(
+                 q,
+                 conn,
+                 :update_resource_specification,
+                 %{resource_specification: %{"id" => spec.id, "note" => "a new note"}}
+               )["resourceSpecification"]
+
+      assert updated["substitutable"] == true
+
+      assert updated =
+               grumble_post_key(
+                 q,
+                 conn,
+                 :update_resource_specification,
+                 %{resource_specification: %{"id" => spec.id, "substitutable" => false}}
+               )["resourceSpecification"]
+
+      assert updated["substitutable"] == false
+    end
+  end
+
   describe "deleteResourceSpecification" do
     test "deletes an existing resource specification" do
       user = fake_agent!()

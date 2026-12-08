@@ -206,7 +206,13 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
 
   @doc "Create an event, and possibly linked resources."
   def create(creator, event_attrs, extra_attrs \\ %{}) do
-    create_somethings(creator, prepare_create_attrs(event_attrs, creator), extra_attrs)
+    with :ok <-
+           ValueFlows.Agreements.validate_links(creator, event_attrs, [
+             :realization_of,
+             :reciprocal_realization_of
+           ]) do
+      create_somethings(creator, prepare_create_attrs(event_attrs, creator), extra_attrs)
+    end
   end
 
   @doc """
@@ -252,7 +258,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
   end
 
   defp reversible?(%{
-         action: %{resource_effect: resource_effect, onhand_effect: onhand_effect},
+         action: %{accounting_effect: resource_effect, onhand_effect: onhand_effect},
          resource_inventoried_as_id: from,
          to_resource_inventoried_as_id: to
        })
@@ -404,7 +410,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
   defp create_with_action(
          creator,
          %{resource_inventoried_as: existing_resource} = event_attrs,
-         %{resource_effect: "increment"} = _action
+         %{accounting_effect: "increment"} = _action
        )
        when not is_nil(existing_resource) do
     debug("Events.create_with_action: incrementing an existing resource")
@@ -415,7 +421,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
   defp create_with_action(
          creator,
          event_attrs,
-         %{resource_effect: resource_effect} = _action
+         %{accounting_effect: resource_effect} = _action
        )
        when resource_effect == "increment" do
     debug(
@@ -469,7 +475,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
          %{
            resource_inventoried_as_id: resource_inventoried_as_id
          } = event_attrs,
-         %{resource_effect: resource_effect} = _action
+         %{accounting_effect: resource_effect} = _action
        )
        when resource_effect == "decrementIncrement" do
     log =
@@ -517,7 +523,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
          %{
            resource_inventoried_as_id: resource_inventoried_as_id
          } = event_attrs,
-         %{resource_effect: resource_effect} = _action
+         %{accounting_effect: resource_effect} = _action
        )
        when resource_effect == "decrement" do
     log =
@@ -565,6 +571,21 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
     create_event(creator, event_attrs)
   end
 
+  # an action whose accountable effect is "new" (produce, raise, lower) makes the event's receiver accountable for the resource it creates. Done once the event is made, as the event's own check asks the provider to be accountable for the resource it names, and as the person acting, who must be allowed to update the resource
+  defp apply_new_accountable_effect(resource, creator, event_attrs) do
+    receiver_id = Map.get(event_attrs, :receiver_id)
+
+    with {:ok, %{accountable_effect: "new"}} <-
+           ValueFlows.Knowledge.Action.Actions.action(Map.get(event_attrs, :action_id)),
+         true <- not is_nil(receiver_id) and receiver_id != resource.primary_accountable_id do
+      EconomicResources.update(resource, %{primary_accountable: receiver_id},
+        current_user: creator
+      )
+    else
+      _ -> {:ok, resource}
+    end
+  end
+
   # a resource made from another one does not inherit its `allow_negative`: the new one may go below zero only when the event's attrs say so
   defp put_allow_negative(resource_attrs, event_attrs),
     do: Map.put(resource_attrs, :allow_negative, Map.get(event_attrs, :allow_negative) == true)
@@ -588,18 +609,34 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
              create_event(
                creator,
                Map.merge(event_attrs, %{field_name => new_resource_id})
-             ) do
+             ),
+           {:ok, updated_resource} <-
+             apply_new_accountable_effect(new_resource, creator, event_attrs) do
+        # the event returned names the resource with its new holder
+        event_ret =
+          if updated_resource.primary_accountable_id == new_resource.primary_accountable_id,
+            do: event_ret,
+            else:
+              Map.update!(
+                event_ret,
+                :economic_event,
+                &Map.put(&1, resource_assoc(field_name), updated_resource)
+              )
+
         {:ok,
          Map.put(
            event_ret,
            :economic_resource,
-           new_resource
+           updated_resource
 
            # |> Map.merge(%{primary_accountable: creator}) # preload
          )}
       end
     end)
   end
+
+  defp resource_assoc(:resource_inventoried_as_id), do: :resource_inventoried_as
+  defp resource_assoc(:to_resource_inventoried_as_id), do: :to_resource_inventoried_as
 
   # Create an Event (with preexisting resources). Use create/3 instead.
   defp create_event(creator, new_event_attrs) do
@@ -707,6 +744,11 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
     event = preload_all(event)
 
     with :ok <- validate_may_update(user, event),
+         :ok <-
+           ValueFlows.Agreements.validate_links(user, attrs, [
+             :realization_of,
+             :reciprocal_realization_of
+           ]),
          {:ok, attrs} <- ValueFlows.Util.apply_upload(attrs, opts) do
       do_update(user, event, attrs)
     end
@@ -742,7 +784,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
          } = event,
          user
        )
-       when action_id in ["transfer", "transfer-all-rights"] and
+       when action_id in ["transfer", "transferAllRights"] and
               not is_nil(to_resource_id) and
               not is_nil(provider_id) and not is_nil(receiver_id) and
               provider_id != receiver_id do
@@ -932,7 +974,10 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
       attr_get_id(attrs, :to_resource_inventoried_as)
     )
     |> maybe_put(:triggered_by_id, attr_get_id(attrs, :triggered_by))
+    |> maybe_put(:realization_of_id, attr_get_id(attrs, :realization_of))
+    |> maybe_put(:reciprocal_realization_of_id, attr_get_id(attrs, :reciprocal_realization_of))
     |> maybe_put(:at_location_id, attr_get_id(attrs, :at_location))
+    |> maybe_put(:to_location_id, attr_get_id(attrs, :to_location))
     |> maybe_put(:calculated_using_id, attr_get_id(attrs, :calculated_using))
     |> Util.parse_measurement_attrs(creator)
 

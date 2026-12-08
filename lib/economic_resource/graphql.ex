@@ -75,6 +75,16 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
       |> GraphQL.Pagination.connection_paginate_with_count(args, info)
     end
 
+    @doc "The `resourcesCurrentlyAtStage` edge of a process specification: the resources whose `stage` it is, as a Relay connection with one query per page, plus a count only when `pageInfo.totalCount` is requested. Only resources the user may see are listed and counted."
+    def resources_at_stage_edge(%{id: stage_id}, args, info) do
+      Queries.query(EconomicResource, [
+        :default,
+        user: GraphQL.current_user(info),
+        stage_id: stage_id
+      ])
+      |> GraphQL.Pagination.connection_paginate_with_count(args, info)
+    end
+
     def track(%{id: id} = _resource, attrs, info) do
       # IO.inspect(track: attrs)
       ResolveField.run(%ResolveField{
@@ -98,6 +108,31 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
 
     def trace(_, _, _), do: {:ok, nil}
 
+    @doc "The economic events one step back from the resource."
+    def previous(%{id: id}, _, info) do
+      ResolveField.run(%ResolveField{
+        module: __MODULE__,
+        fetcher: :fetch_previous_resource,
+        context: id,
+        info: info
+      })
+    end
+
+    def previous(_, _, _), do: {:ok, nil}
+
+    @doc "The economic events one step forward from the resource."
+    def next(%{id: id}, _, info) do
+      ResolveField.run(%ResolveField{
+        module: __MODULE__,
+        fetcher: :fetch_next_resource,
+        context: id,
+        info: info
+      })
+    end
+
+    def next(_, _, _), do: {:ok, nil}
+
+    # TODO: no GraphQL field uses this since `economicResourcesFiltered` was dropped; vf-graphql has no filter params for resources
     def resources_filtered(page_opts, _ \\ nil) do
       # IO.inspect(resources_filtered: page_opts)
       resources_filter(page_opts, [])
@@ -183,7 +218,8 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
         :geolocation,
         {
           :near_point,
-          %Geo.Point{coordinates: {lat, long}, srid: 4326},
+          # the API's `lat` and `long` are `Decimal`, the stored points are floats
+          %Geo.Point{coordinates: {coordinate(lat), coordinate(long)}, srid: 4326},
           :distance_meters,
           distance_meters
         },
@@ -284,6 +320,10 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
       resources_filter_next([param_remove], filter_add, page_opts, filters_acc)
     end
 
+    # a `Decimal` from the API (or a float from the geocoder) as the float a `Geo.Point` holds
+    defp coordinate(%Decimal{} = value), do: Decimal.to_float(value)
+    defp coordinate(value), do: value
+
     ## fetchers
 
     def fetch_resource(info, id) do
@@ -296,8 +336,14 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
       ])
     end
 
-    def agent_resources(%{id: agent}, %{} = _page_opts, _info) do
-      EconomicResources.many(agent_id: agent)
+    @doc "The `inventoriedEconomicResources` edge of an agent, narrowed by `AgentResourceFilterParams` (`searchString` and `resourceClassification`), in SQL with the user's boundaries."
+    def agent_resources(%{id: agent}, args, info) do
+      current_user = GraphQL.current_user(info)
+
+      EconomicResources.many(
+        [:default, user: current_user, agent_id: agent] ++
+          ValueFlows.Util.QueryFilters.from_params(Map.get(args, :filter), current_user)
+      )
     end
 
     def agent_resources(_, _page_opts, _info) do
@@ -446,10 +492,12 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
       EconomicResources.trace(id, Map.get(attrs, :recurse_limit))
     end
 
-    def fetch_state_edge(%{state_id: id} = thing, _, _) when is_binary(id) do
-      thing = EconomicResources.preload_state(thing)
-      {:ok, Map.get(thing, :state)}
-    end
+    # a recurse limit of 1 stops the engines after the first step
+    def fetch_previous_resource(_, id) when is_binary(id), do: EconomicResources.trace(id, 1)
+
+    def fetch_next_resource(_, id) when is_binary(id), do: EconomicResources.track(id, 1)
+
+    def fetch_state_edge(%{state_id: id}, _, _) when is_binary(id), do: {:ok, id}
 
     def fetch_state_edge(_, _, _), do: {:ok, nil}
 

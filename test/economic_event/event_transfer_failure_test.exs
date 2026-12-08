@@ -97,7 +97,7 @@ defmodule ValueFlows.EconomicEvent.EventTransferFailureTest do
       resource
     end
 
-    test "transfer-custody into a resource with no onhand quantity and an accounting quantity in another unit is refused" do
+    test "transferCustody into a resource with no onhand quantity and an accounting quantity in another unit is refused" do
       alice = fake_agent!()
       unit = maybe_fake_unit(alice)
       other_unit = maybe_fake_unit(alice)
@@ -108,7 +108,7 @@ defmodule ValueFlows.EconomicEvent.EventTransferFailureTest do
                EconomicEvents.create(
                  alice,
                  economic_event(%{
-                   action: "transfer-custody",
+                   action: "transferCustody",
                    provider: alice.id,
                    receiver: alice.id,
                    resource_inventoried_as: from.id,
@@ -122,7 +122,7 @@ defmodule ValueFlows.EconomicEvent.EventTransferFailureTest do
       assert onhand(from) == 10
     end
 
-    test "transfer-custody into a resource with no onhand quantity and an accounting quantity in the same unit sets it (control)" do
+    test "transferCustody into a resource with no onhand quantity and an accounting quantity in the same unit sets it (control)" do
       alice = fake_agent!()
       unit = maybe_fake_unit(alice)
       from = fake_economic_resource_holding!(alice, unit, 10)
@@ -132,7 +132,7 @@ defmodule ValueFlows.EconomicEvent.EventTransferFailureTest do
                EconomicEvents.create(
                  alice,
                  economic_event(%{
-                   action: "transfer-custody",
+                   action: "transferCustody",
                    provider: alice.id,
                    receiver: alice.id,
                    resource_inventoried_as: from.id,

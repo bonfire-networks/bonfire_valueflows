@@ -20,6 +20,8 @@ defmodule ValueFlows.Knowledge.ResourceSpecification do
     field(:name, :string)
     field(:note, :string)
 
+    field(:substitutable, :boolean, default: false)
+
     belongs_to(:image, Bonfire.Files.Media)
 
     # array of URI
@@ -45,7 +47,7 @@ defmodule ValueFlows.Knowledge.ResourceSpecification do
   end
 
   @required ~w(name is_public)a
-  @cast @required ++ ~w(note is_disabled context_id image_id)a
+  @cast @required ++ ~w(note is_disabled context_id image_id substitutable)a
 
   def create_changeset(
         creator,
@@ -109,6 +111,8 @@ defmodule ValueFlows.Knowledge.ResourceSpecification do
 
   defp common_changeset(changeset) do
     changeset
+    # the column cannot be null: an explicit null means the default
+    |> Changeset.update_change(:substitutable, &(&1 || false))
     |> change_public()
     |> change_disabled()
   end

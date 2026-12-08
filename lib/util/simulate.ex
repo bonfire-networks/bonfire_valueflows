@@ -29,7 +29,7 @@ defmodule ValueFlows.Simulate do
   def claim(base \\ %{}) do
     base
     |> Map.put_new_lazy(:note, &summary/0)
-    |> Map.put_new_lazy(:agreed_in, &url/0)
+    # |> Map.put_new_lazy(:agreed_in, &url/0) # agreed_in removed from VF 1.0, replaced by Agreement links
     |> Map.put_new_lazy(:finished, &bool/0)
     |> Map.put_new_lazy(:created, &past_datetime/0)
     |> Map.put_new_lazy(:due, &future_datetime/0)
@@ -238,14 +238,6 @@ defmodule ValueFlows.Simulate do
     |> Map.drop(["created"])
   end
 
-  def proposed_intent(base \\ %{}) do
-    Map.put_new_lazy(base, :reciprocal, &maybe_bool/0)
-  end
-
-  def proposed_intent_input(base \\ %{}) do
-    Map.put_new_lazy(base, "reciprocal", &maybe_bool/0)
-  end
-
   def intent(base \\ %{}) do
     base
     |> Map.put_new_lazy(:name, &name/0)
@@ -326,21 +318,16 @@ defmodule ValueFlows.Simulate do
     proposal
   end
 
-  def fake_proposed_intent!(proposal, intent, overrides \\ %{}) do
-    {:ok, proposed_intent} =
-      ValueFlows.Proposal.ProposedIntents.propose_intent(
-        proposal,
-        intent,
-        proposed_intent(overrides)
-      )
-
-    proposed_intent
+  @doc "Links an intent to a proposal as one it publishes, or as a reciprocal one."
+  def fake_publishes!(user, proposal, intent, reciprocal \\ false) do
+    {:ok, link} = ValueFlows.Proposal.Publishes.link(user, proposal, intent, reciprocal)
+    link
   end
 
-  def fake_proposed_to!(proposed_to, proposed) do
-    {:ok, proposed_to} = ValueFlows.Proposal.ProposedTos.propose_to(proposed_to, proposed)
-
-    proposed_to
+  @doc "Proposes a proposal (or a proposal list) to an agent."
+  def fake_proposed_to!(user, proposed, agent) do
+    {:ok, link} = ValueFlows.Proposal.ProposedToAgents.link(user, proposed, agent)
+    link
   end
 
   def proposal_fields(extra \\ []) do

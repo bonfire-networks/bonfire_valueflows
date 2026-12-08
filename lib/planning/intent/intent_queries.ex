@@ -305,7 +305,20 @@ defmodule ValueFlows.Planning.Intent.Queries do
     where(q, [intent: c], c.due < ^date)
   end
 
+  def filter(q, {:resource_conforms_to_id, ids}) when is_list(ids) do
+    where(q, [intent: c], c.resource_conforms_to_id in ^ids)
+  end
+
+  def filter(q, {:resource_conforms_to_id, id}) when is_binary(id) do
+    where(q, [intent: c], c.resource_conforms_to_id == ^id)
+  end
+
   ## by ordering
+
+  # vf-graphql's `IntentsOrder`: `orders` is a keyword list of its field names (snake case) and `:asc` or `:desc`. Replaces the default order; the connection adds the id as the last tie-break, so offset cursors stay stable. A quantity sorts by its measure's number, joined (left) by the `:default` preset, else here.
+  def filter(q, {:order_by, orders}) when is_list(orders) do
+    Enum.reduce(orders, exclude(q, :order_by), &order_by_key(&2, &1))
+  end
 
   def filter(q, {:order, [desc: key]}) when is_atom(key) do
     order_by(q, [intent: c], desc: field(c, ^key))
@@ -431,4 +444,39 @@ defmodule ValueFlows.Planning.Intent.Queries do
 
   def filter(q, other_filter),
     do: ValueFlows.Util.common_filters(q, other_filter)
+
+  defp order_by_key(q, {:name, dir}), do: order_by(q, [intent: c], [{^nulls_last(dir), c.name}])
+
+  defp order_by_key(q, {:start_time, dir}),
+    do: order_by(q, [intent: c], [{^nulls_last(dir), c.has_beginning}])
+
+  defp order_by_key(q, {:end_time, dir}),
+    do: order_by(q, [intent: c], [{^nulls_last(dir), c.has_end}])
+
+  defp order_by_key(q, {:due, dir}), do: order_by(q, [intent: c], [{^nulls_last(dir), c.due}])
+
+  defp order_by_key(q, {:resource_quantity, dir}) do
+    q
+    |> ensure_joined(:resource_quantity)
+    |> order_by([resource_quantity: m], [{^nulls_last(dir), m.has_numerical_value}])
+  end
+
+  defp order_by_key(q, {:effort_quantity, dir}) do
+    q
+    |> ensure_joined(:effort_quantity)
+    |> order_by([effort_quantity: m], [{^nulls_last(dir), m.has_numerical_value}])
+  end
+
+  defp order_by_key(q, {:available_quantity, dir}) do
+    q
+    |> ensure_joined(:available_quantity)
+    |> order_by([available_quantity: m], [{^nulls_last(dir), m.has_numerical_value}])
+  end
+
+  defp ensure_joined(q, binding) do
+    if has_named_binding?(q, binding), do: q, else: join_to(q, binding)
+  end
+
+  defp nulls_last(:asc), do: :asc_nulls_last
+  defp nulls_last(:desc), do: :desc_nulls_last
 end

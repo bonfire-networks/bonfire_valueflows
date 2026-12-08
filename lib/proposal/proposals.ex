@@ -201,6 +201,7 @@ defmodule ValueFlows.Proposal.Proposals do
     )
   end
 
+  # TODO: the nested `ProposedIntent` objects have no module since `ValueFlows.Proposal.Publishes` replaced the class: turn them into `Publishes.replace/4` calls when incoming federation is rebuilt
   def ap_receive_activity(
         creator,
         activity,

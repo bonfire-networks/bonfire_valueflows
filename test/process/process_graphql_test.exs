@@ -69,6 +69,97 @@ defmodule ValueFlows.Process.GraphQLTest do
       assert_connection_paging(user_conn(user), "processes", Enum.map(processes, & &1.id))
     end
 
+    test "the vf-graphql filter params narrow the connection, which still pages and counts" do
+      user = fake_agent!()
+      conn = user_conn(user)
+      open = some(5, fn -> fake_process!(user, %{name: "sowing field", finished: false}) end)
+      _done = fake_process!(user, %{name: "sowing field", finished: true})
+      _other = fake_process!(user, %{name: "baking bread", finished: false})
+
+      fetch = fn vars ->
+        fetch_connection(
+          conn,
+          "processes",
+          Map.put(vars, :filter, %{searchString: "sowing", finished: false}),
+          "id",
+          {"filter", "ProcessFilterParams"}
+        )
+      end
+
+      assert_connection_paging(conn, "processes", Enum.map(open, & &1.id), fetch: fetch)
+    end
+
+    test "a process's edges take the vf-graphql filter params" do
+      user = fake_agent!()
+      conn = user_conn(user)
+      process = fake_process!(user)
+      work = fake_intent!(user, %{input_of: process.id, action: "work", provider: user})
+      _use = fake_intent!(user, %{input_of: process.id, action: "use", provider: user})
+
+      query = """
+      query test($id: ID!, $intents: ProcessIntentFilterParams) {
+        process(id: $id) { intendedInputs(filter: $intents) { id } }
+      }
+      """
+
+      assert %{"data" => %{"process" => %{"intendedInputs" => intents}}} =
+               gql_post_200(conn, %{
+                 query: query,
+                 variables: %{id: process.id, intents: %{action: ["work"], providerId: [user.id]}}
+               })
+
+      assert Enum.map(intents, & &1["id"]) == [work.id]
+
+      {:ok, commitment} =
+        ValueFlows.Planning.Commitment.Commitments.create(user, %{
+          action: "work",
+          input_of: process.id,
+          note: "weeding"
+        })
+
+      {:ok, _other} =
+        ValueFlows.Planning.Commitment.Commitments.create(user, %{
+          action: "work",
+          input_of: process.id,
+          note: "watering"
+        })
+
+      query = """
+      query test($id: ID!, $commitments: ProcessCommitmentFilterParams) {
+        process(id: $id) { committedInputs(filter: $commitments) { id } }
+      }
+      """
+
+      assert %{"data" => %{"process" => %{"committedInputs" => committed}}} =
+               gql_post_200(conn, %{
+                 query: query,
+                 variables: %{id: process.id, commitments: %{searchString: "weeding"}}
+               })
+
+      assert Enum.map(committed, & &1["id"]) == [commitment.id]
+    end
+
+    test "an agent's processes edge takes AgentProcessFilterParams" do
+      user = fake_agent!()
+      conn = user_conn(user)
+      open = fake_process!(user, %{name: "planting", finished: false})
+      _done = fake_process!(user, %{name: "planting again", finished: true})
+
+      query = """
+      query test($id: ID!, $filter: AgentProcessFilterParams) {
+        person(id: $id) { processes(filter: $filter) { id } }
+      }
+      """
+
+      assert %{"data" => %{"person" => %{"processes" => processes}}} =
+               gql_post_200(conn, %{
+                 query: query,
+                 variables: %{id: user.id, filter: %{finished: false}}
+               })
+
+      assert Enum.map(processes, & &1["id"]) == [open.id]
+    end
+
     test "the old processesPages field is gone" do
       assert_old_field_gone(user_conn(fake_agent!()), "processes", "processesPages")
     end

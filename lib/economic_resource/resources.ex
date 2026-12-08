@@ -145,16 +145,17 @@ defmodule ValueFlows.EconomicResource.EconomicResources do
 
   def preload_all(resource) do
     {:ok, resource} = one(id: resource.id, preload: :all)
-    preload_state(resource)
+    resource
   end
 
-  def preload_state(resource) do
-    Map.put(
-      resource,
-      :state,
-      ValueFlows.Knowledge.Action.Actions.action!(resource.state_id)
-    )
-  end
+  # `state` is a string, kept in `state_id`, so there is nothing to look up
+  # def preload_state(resource) do
+  #   Map.put(
+  #     resource,
+  #     :state,
+  #     ValueFlows.Knowledge.Action.Actions.action!(resource.state_id)
+  #   )
+  # end
 
   ## mutations
 
@@ -275,6 +276,7 @@ defmodule ValueFlows.EconomicResource.EconomicResources do
     |> Enums.maybe_put(:contained_in_id, Enums.attr_get_id(attrs, :contained_in))
     |> Enums.maybe_put(:unit_of_effort_id, Enums.attr_get_id(attrs, :unit_of_effort))
     |> Enums.maybe_put(:state_id, Enums.attr_get_id(attrs, :state))
+    |> Enums.maybe_put(:stage_id, Enums.attr_get_id(attrs, :stage))
     |> Util.parse_measurement_attrs(creator)
   end
 end

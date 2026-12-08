@@ -9,20 +9,81 @@ defmodule ValueFlows.EconomicEvent.EventSideEffects do
   alias ValueFlows.EconomicResource.EconomicResources
   # alias ValueFlows.EconomicEvent.Queries
 
-  @doc "Applies the event's effects on its resources. The resource updates among them are made as the person acting (`current_user:`, else the event's creator), so they are checked against the resource, not against the event."
-  def event_side_effects(event, opts \\ [])
+  @doc "Applies the event's effects on its resources: the quantity effects, then the state, stage and location effects of its action. The resource updates among them are made as the person acting (`current_user:`, else the event's creator), so they are checked against the resource, not against the event."
+  def event_side_effects(event, opts \\ []) do
+    with {:ok, event} <- quantity_effects(event, opts) do
+      action_effects(event, opts)
+    end
+  end
 
-  def event_side_effects(
-        %EconomicEvent{
-          action: %{
-            label: action,
-            onhand_effect: onhand_effect,
-            resource_effect: resource_effect
-          },
-          resource_quantity: quantity
-        } = event,
-        opts
-      ) do
+  # the person acting: never read as anyone else when missing, so the resource update is refused
+  defp acting_user(event, opts), do: Keyword.get(opts, :current_user) || e(event, :creator, nil)
+
+  @doc "Applies the state, stage and location effects of the event's action to its resources in one update each: `update` to the resource the event names, `updateTo` to the receiving one."
+  def action_effects(%EconomicEvent{action: %{} = action} = event, opts) do
+    opts = [current_user: acting_user(event, opts)]
+
+    with {:ok, resource} <-
+           update_for_effects(event.resource_inventoried_as, event, action, "update", opts),
+         {:ok, to_resource} <-
+           update_for_effects(event.to_resource_inventoried_as, event, action, "updateTo", opts) do
+      {:ok, %{event | resource_inventoried_as: resource, to_resource_inventoried_as: to_resource}}
+    end
+  end
+
+  def action_effects(event, _opts), do: {:ok, event}
+
+  defp update_for_effects(nil, _event, _action, _which, _opts), do: {:ok, nil}
+
+  defp update_for_effects(resource, event, action, which, opts) do
+    # only what would change is written, so a resource that already holds those values is neither updated nor checked
+    attrs =
+      event
+      |> effect_attrs(action, which)
+      |> Map.reject(fn {field, value} -> Map.get(resource, field) == value end)
+
+    if attrs == %{},
+      do: {:ok, resource},
+      else: EconomicResources.update(resource, attrs, current_user: opts[:current_user])
+  end
+
+  # the resource fields that the action's effects (`which` is "update" or "updateTo") set from the event, a field the event gives no value for is left out
+  defp effect_attrs(event, action, which) do
+    %{}
+    |> put_effect(action.state_effect == which, :state_id, event.state)
+    |> put_effect(action.stage_effect == which, :stage_id, fn -> stage_id(event) end)
+    # the place of the event for the resource it names, the event's new location for the receiving one
+    |> put_effect(
+      action.location_effect == which,
+      :current_location_id,
+      if(which == "update", do: event.at_location_id, else: event.to_location_id)
+    )
+  end
+
+  defp put_effect(attrs, true, field, value_or_fun) do
+    value = if is_function(value_or_fun, 0), do: value_or_fun.(), else: value_or_fun
+    if is_nil(value), do: attrs, else: Map.put(attrs, field, value)
+  end
+
+  defp put_effect(attrs, _not_applicable, _field, _value), do: attrs
+
+  # the stage of an output is the specification of the process it comes out of (the last process the resource went through)
+  defp stage_id(%{output_of_id: nil}), do: nil
+
+  defp stage_id(event),
+    do: e(repo().maybe_preload(event, :output_of), :output_of, :based_on_id, nil)
+
+  defp quantity_effects(
+         %EconomicEvent{
+           action: %{
+             id: action,
+             onhand_effect: onhand_effect,
+             accounting_effect: resource_effect
+           },
+           resource_quantity: quantity
+         } = event,
+         opts
+       ) do
     event =
       repo().preload(event,
         resource_inventoried_as: [:accounting_quantity, :onhand_quantity],
@@ -34,8 +95,7 @@ defmodule ValueFlows.EconomicEvent.EventSideEffects do
     # TODO: the destination resource's quantity changes with no check on that resource, so anyone naming someone as receiver can add to their inventory unasked; decide whether it needs `:edit` on it, the receiver acting, or the receiver's acceptance
     to_resource = event.to_resource_inventoried_as
 
-    # the person acting: never read as anyone else when missing, so the resource update is refused
-    opts = [current_user: Keyword.get(opts, :current_user) || e(event, :creator, nil)]
+    opts = [current_user: acting_user(event, opts)]
 
     # REFERENCE ISSUE:  https://lab.allmende.io/valueflows/vf-app-specs/vf-apps/-/issues/4
     cond do
@@ -107,7 +167,7 @@ defmodule ValueFlows.EconomicEvent.EventSideEffects do
 
             return_updated_event(event, resource, to_resource)
 
-          action == "transfer-custody" ->
+          action == "transferCustody" ->
             #     If the from-resource exists
             #         Subtract event resourceQuantity from from_resource.onhandQuantity
             resource = quantity_effect(:onhand_quantity, resource, quantity, "decrement", opts)
@@ -126,7 +186,7 @@ defmodule ValueFlows.EconomicEvent.EventSideEffects do
             return_updated_event(event, resource, to_resource)
 
           # ElseIf action is "transfer-all-rights" or "transfer-complete" or "move"
-          action == "transfer-all-rights" ->
+          action == "transferAllRights" ->
             #     If the from-resource exists
             #         Subtract event resourceQuantity from from_resource.accountingQuantity
             resource =

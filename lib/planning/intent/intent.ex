@@ -14,8 +14,9 @@ defmodule ValueFlows.Planning.Intent do
 
   alias ValueFlows.Knowledge.Action
   alias ValueFlows.Knowledge.ResourceSpecification
-  alias ValueFlows.Proposal
-  alias ValueFlows.Proposal.ProposedIntent
+  alias ValueFlows.Knowledge.ProcessSpecification
+  # alias ValueFlows.Proposal
+  # alias ValueFlows.Proposal.ProposedIntent
   alias ValueFlows.EconomicResource
   alias ValueFlows.Process
 
@@ -52,12 +53,16 @@ defmodule ValueFlows.Planning.Intent do
 
     belongs_to(:action, Action, type: :string)
 
-    has_many(:published_in, ProposedIntent, foreign_key: :publishes_id)
+    field(:state, :string)
+    belongs_to(:stage, ProcessSpecification)
 
-    many_to_many(:published_proposals, Proposal,
-      join_through: ProposedIntent,
-      join_keys: [publishes_id: :id, published_in_id: :id]
-    )
+    # disabled: `ProposedIntent` is replaced by the links in `vf_proposal_publishes`, read with `ValueFlows.Proposal.Publishes.published_in/2`
+    # has_many(:published_in, ProposedIntent, foreign_key: :publishes_id)
+    #
+    # many_to_many(:published_proposals, Proposal,
+    #   join_through: ProposedIntent,
+    #   join_keys: [publishes_id: :id, published_in_id: :id]
+    # )
 
     belongs_to(:input_of, Process)
     belongs_to(:output_of, Process)
@@ -80,7 +85,7 @@ defmodule ValueFlows.Planning.Intent do
 
   @required ~w(name is_public action_id)a
   @cast @required ++
-          ~w(note has_beginning has_end has_point_in_time due finished at_location_id is_disabled image_id context_id input_of_id output_of_id)a ++
+          ~w(note has_beginning has_end has_point_in_time due finished at_location_id is_disabled image_id context_id input_of_id output_of_id state stage_id)a ++
           ~w(available_quantity_id resource_quantity_id effort_quantity_id resource_conforms_to_id resource_inventoried_as_id provider_id receiver_id)a
 
   def validate_changeset(attrs \\ %{}) do

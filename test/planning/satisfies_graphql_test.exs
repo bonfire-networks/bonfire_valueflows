@@ -257,7 +257,7 @@ defmodule ValueFlows.Planning.SatisfiesGraphQLTest do
 
     # the schema is read, and still has its neighbours
     assert "intents" in query_fields
-    assert "fulfillment" in query_fields
+    assert "economicEvent" in query_fields
     assert "createCommitment" in mutation_fields
     assert "EventOrCommitment" in type_names
 

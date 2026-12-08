@@ -10,16 +10,37 @@ defmodule Valueflows.Knowledge.Action.GraphQLTest do
   @schema Bonfire.API.GraphQL.Schema
 
   describe "action" do
-    test "fetches an existing action by label (via HTTP)" do
+    test "fetches an existing action by id (via HTTP)" do
       user = fake_agent!()
       action = action()
 
       q = action_query()
       conn = user_conn(user)
-      assert_action(grumble_post_key(q, conn, :action, %{id: action.label}))
+      assert_action(grumble_post_key(q, conn, :action, %{id: action.id}))
     end
 
-    test "fetches an existing action by label (via Absinthe.run)" do
+    test "returns the accounting effect and the five other effects" do
+      user = fake_agent!()
+
+      assert %{
+               "label" => "transfer custody",
+               "accountingEffect" => "notApplicable",
+               "onhandEffect" => "decrementIncrement",
+               "locationEffect" => "updateTo",
+               "containedEffect" => "notApplicable",
+               "accountableEffect" => "notApplicable",
+               "stageEffect" => "notApplicable",
+               "stateEffect" => "updateTo"
+             } =
+               grumble_post_key(
+                 action_query(),
+                 user_conn(user),
+                 :action,
+                 %{id: "transferCustody"}
+               )
+    end
+
+    test "fetches an existing action by id (via Absinthe.run)" do
       user = fake_agent!()
       action = action()
 
@@ -28,7 +49,7 @@ defmodule Valueflows.Knowledge.Action.GraphQLTest do
 
       assert {:ok, %{data: %{"action" => queried}}} =
                Absinthe.run(q, @schema,
-                 variables: %{"id" => action.label},
+                 variables: %{"id" => action.id},
                  context: %{current_user: user}
                )
 
