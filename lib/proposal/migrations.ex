@@ -60,7 +60,7 @@ defmodule ValueFlows.Proposal.Migrations do
       add_if_not_exists(:purpose, :string)
     end
 
-    recreate_view()
+    ensure_mixin_view(@proposal_table, @view, @view_mixins)
   end
 
   @doc "Undoes `add_purpose/0`."
@@ -71,21 +71,7 @@ defmodule ValueFlows.Proposal.Migrations do
       remove_if_exists(:purpose, :string)
     end
 
-    recreate_view()
-  end
-
-  defp recreate_view do
-    # the table's columns as they are once the queued commands have run
-    flush()
-
-    columns =
-      repo().query!(
-        "select column_name from information_schema.columns where table_name = $1 and table_schema = current_schema() order by ordinal_position",
-        [@proposal_table]
-      ).rows
-      |> List.flatten()
-
-    create_mixin_view(@proposal_table, @view, columns, @view_mixins)
+    ensure_mixin_view(@proposal_table, @view, @view_mixins)
   end
 
   def down do

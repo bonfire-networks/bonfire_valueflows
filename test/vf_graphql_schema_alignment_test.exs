@@ -530,9 +530,14 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
     per_type =
       for {tname, st} <- spec_objects do
         case Map.get(side.types, tname) do
-          nil -> missing_spec_type(side_name, side, tname, st)
-          t when t.kind in [:type, :interface] -> compare_spec_type(side_name, side, spec, tname, st, t)
-          t -> %{a: [], b: [], c: [kind_item(tname, st, t)], stricter: [], union: []}
+          nil ->
+            missing_spec_type(side_name, side, tname, st)
+
+          t when t.kind in [:type, :interface] ->
+            compare_spec_type(side_name, side, spec, tname, st, t)
+
+          t ->
+            %{a: [], b: [], c: [kind_item(tname, st, t)], stricter: [], union: []}
         end
       end
 
@@ -548,7 +553,8 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
   end
 
   defp missing_spec_type(side_name, side, tname, st) do
-    covered? = side_name == :bonfire and Enum.any?(side.todos, &(&1.type == tname and &1.field == nil))
+    covered? =
+      side_name == :bonfire and Enum.any?(side.todos, &(&1.type == tname and &1.field == nil))
 
     b =
       if covered?,
@@ -691,7 +697,8 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
 
     [
       if(sp.list? != sd.list?,
-        do: "spec #{if sp.list?, do: "list", else: "single"} `#{spec_type}`, side #{if sd.list?, do: "list", else: "single"} `#{side_type}`"
+        do:
+          "spec #{if sp.list?, do: "list", else: "single"} `#{spec_type}`, side #{if sd.list?, do: "list", else: "single"} `#{side_type}`"
       ),
       if(not base_ok?(side_types, spec_types, sp.base, sd.base),
         do: "type: spec `#{spec_type}`, side `#{side_type}`"

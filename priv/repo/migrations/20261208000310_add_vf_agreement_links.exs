@@ -23,8 +23,7 @@ defmodule ValueFlows.Repo.Migrations.AddVfAgreementLinks do
 
       for column <- columns, do: create_if_not_exists(index(table, [column]))
 
-      flush()
-      create_mixin_view(table, table <> "_view", table_columns(table), @mixins)
+      ensure_mixin_view(table, table <> "_view", @mixins)
     end
 
     alter table("vf_claim") do
@@ -45,16 +44,7 @@ defmodule ValueFlows.Repo.Migrations.AddVfAgreementLinks do
         add_if_not_exists(:agreed_in, :string)
       end
 
-      flush()
-      create_mixin_view(table, table <> "_view", table_columns(table), @mixins)
+      ensure_mixin_view(table, table <> "_view", @mixins)
     end
-  end
-
-  defp table_columns(table) do
-    repo().query!(
-      "select column_name from information_schema.columns where table_name = $1 and table_schema = current_schema() order by ordinal_position",
-      [table]
-    ).rows
-    |> List.flatten()
   end
 end

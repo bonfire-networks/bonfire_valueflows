@@ -27,8 +27,7 @@ defmodule ValueFlows.Repo.Migrations.AddStageAndState do
         end
       end
 
-      flush()
-      create_mixin_view(table, table <> "_view", table_columns(table), @mixins)
+      ensure_mixin_view(table, table <> "_view", @mixins)
     end
   end
 
@@ -40,16 +39,7 @@ defmodule ValueFlows.Repo.Migrations.AddStageAndState do
         for {name, _type, _ref} <- columns, do: remove_if_exists(name, :string)
       end
 
-      flush()
-      create_mixin_view(table, table <> "_view", table_columns(table), @mixins)
+      ensure_mixin_view(table, table <> "_view", @mixins)
     end
-  end
-
-  defp table_columns(table) do
-    repo().query!(
-      "select column_name from information_schema.columns where table_name = $1 and table_schema = current_schema() order by ordinal_position",
-      [table]
-    ).rows
-    |> List.flatten()
   end
 end

@@ -14,8 +14,7 @@ defmodule ValueFlows.Repo.Migrations.AddEventToLocation do
       add_pointer(:to_location_id, :weak, Bonfire.Geolocate.Geolocation, null: true)
     end
 
-    flush()
-    create_mixin_view("vf_event", "vf_event_view", table_columns("vf_event"), @mixins)
+    ensure_mixin_view("vf_event", "vf_event_view", @mixins)
   end
 
   def down do
@@ -25,15 +24,6 @@ defmodule ValueFlows.Repo.Migrations.AddEventToLocation do
       remove_if_exists(:to_location_id, :string)
     end
 
-    flush()
-    create_mixin_view("vf_event", "vf_event_view", table_columns("vf_event"), @mixins)
-  end
-
-  defp table_columns(table) do
-    repo().query!(
-      "select column_name from information_schema.columns where table_name = $1 and table_schema = current_schema() order by ordinal_position",
-      [table]
-    ).rows
-    |> List.flatten()
+    ensure_mixin_view("vf_event", "vf_event_view", @mixins)
   end
 end
