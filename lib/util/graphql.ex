@@ -73,6 +73,16 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
       {:ok, nil}
     end
 
+    def minimum_quantity_edge(%{minimum_quantity_id: id} = thing, _, _)
+        when not is_nil(id) do
+      thing = repo().preload(thing, minimum_quantity: [:unit])
+      {:ok, Map.get(thing, :minimum_quantity)}
+    end
+
+    def minimum_quantity_edge(_, _, _) do
+      {:ok, nil}
+    end
+
     def resource_quantity_edge(%{resource_quantity_id: id} = thing, _, _)
         when not is_nil(id) do
       thing = repo().preload(thing, resource_quantity: [:unit])

@@ -410,13 +410,24 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
 
     def fetch_to_location_edge(_, _, _), do: {:ok, nil}
 
-    def fetch_triggered_by_edge(%{triggered_by_id: id} = thing, _, _)
+    # `triggeredBy` is on Claim only, not on events
+    # def fetch_triggered_by_edge(%{triggered_by_id: id} = thing, _, _)
+    #     when is_binary(id) do
+    #   thing = repo().preload(thing, :triggered_by)
+    #   {:ok, Map.get(thing, :triggered_by)}
+    # end
+    #
+    # def fetch_triggered_by_edge(_, _, _) do
+    #   {:ok, nil}
+    # end
+
+    def fetch_corrects_edge(%{corrects_id: id} = thing, _, _)
         when is_binary(id) do
-      thing = repo().preload(thing, :triggered_by)
-      {:ok, Map.get(thing, :triggered_by)}
+      thing = repo().preload(thing, :corrects)
+      {:ok, Map.get(thing, :corrects)}
     end
 
-    def fetch_triggered_by_edge(_, _, _) do
+    def fetch_corrects_edge(_, _, _) do
       {:ok, nil}
     end
 
@@ -441,6 +452,7 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
     def create_event(%{event: event_attrs} = params, info) do
       {intent_ids, event_attrs} = Map.pop(event_attrs, :satisfies)
       {commitment_ids, event_attrs} = Map.pop(event_attrs, :fulfills)
+      {claim_ids, event_attrs} = Map.pop(event_attrs, :settles)
 
       repo().transact_with(fn ->
         with {:ok, user} <- GraphQL.current_user_or_not_logged_in(info),
@@ -451,7 +463,8 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
              {:ok, %{economic_event: event} = created} <-
                EconomicEvents.create(user, event_attrs, params),
              {:ok, _} <- ValueFlows.Planning.Satisfies.replace(user, event, intent_ids),
-             {:ok, _} <- ValueFlows.Planning.Fulfills.replace(user, event, commitment_ids) do
+             {:ok, _} <- ValueFlows.Planning.Fulfills.replace(user, event, commitment_ids),
+             {:ok, _} <- ValueFlows.Claim.Settles.replace(user, event, claim_ids) do
           {:ok, created}
         end
       end)
@@ -461,6 +474,7 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
     def update_event(%{event: %{id: id} = changes}, info) do
       {intent_ids, changes} = Map.pop(changes, :satisfies)
       {commitment_ids, changes} = Map.pop(changes, :fulfills)
+      {claim_ids, changes} = Map.pop(changes, :settles)
 
       repo().transact_with(fn ->
         with {:ok, user} <- GraphQL.current_user_or_not_logged_in(info),
@@ -470,7 +484,8 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
                  upload: &Bonfire.API.GraphQL.CommonResolver.maybe_upload(user, &1, info)
                ),
              {:ok, _} <- ValueFlows.Planning.Satisfies.replace(user, event, intent_ids),
-             {:ok, _} <- ValueFlows.Planning.Fulfills.replace(user, event, commitment_ids) do
+             {:ok, _} <- ValueFlows.Planning.Fulfills.replace(user, event, commitment_ids),
+             {:ok, _} <- ValueFlows.Claim.Settles.replace(user, event, claim_ids) do
           {:ok, %{economic_event: event}}
         end
       end)

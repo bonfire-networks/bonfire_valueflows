@@ -81,6 +81,8 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
 
   describe "Bonfire SDL against vf-graphql" do
     @describetag @vf_missing
+    # TODO: re-enable when vf-graphql is aligned again; Bonfire is checked against the spec GraphQL meanwhile
+    @describetag skip: "vf-graphql set aside, Bonfire follows the spec GraphQL"
 
     test "types and fields match, or are marked" do
       bonfire = load_sdl(bonfire_files(), &Map.get(@root_aliases, &1, &1))
@@ -108,6 +110,8 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
   describe "vf-graphql against the spec GraphQL" do
     @describetag @vf_missing
     @describetag @spec_missing
+    # TODO: re-enable when vf-graphql is aligned again
+    @describetag skip: "vf-graphql set aside, Bonfire follows the spec GraphQL"
 
     test "types, fields and shapes match the spec" do
       spec = load_sdl([@spec_path], & &1)

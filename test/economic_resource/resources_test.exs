@@ -58,6 +58,19 @@ defmodule ValueFlows.EconomicResource.EconomicResourcesTest do
       assert resource.conforms_to.id == attrs.conforms_to
     end
 
+    test "can create an economic resource with a context" do
+      user = fake_agent!()
+      context = fake_agent!()
+
+      attrs = %{in_scope_of: [context.id]}
+
+      assert {:ok, resource} = EconomicResources.create(user, economic_resource(attrs))
+      assert_economic_resource(resource)
+      assert resource.context_id == context.id
+      assert {:ok, fetched} = EconomicResources.one(id: resource.id)
+      assert fetched.context_id == context.id
+    end
+
     test "can create an economic resource with contained_in" do
       user = fake_agent!()
 
@@ -112,6 +125,20 @@ defmodule ValueFlows.EconomicResource.EconomicResourcesTest do
 
       assert_economic_resource(resource)
       assert resource.unit_of_effort.id === attrs.unit_of_effort
+    end
+  end
+
+  describe "many, by context" do
+    test "lists the resources of a scope and not an unscoped one" do
+      user = fake_agent!()
+      context = fake_agent!()
+      scoped = fake_economic_resource!(user, %{in_scope_of: [context.id]})
+      unscoped = fake_economic_resource!(user)
+
+      ids = EconomicResources.many!(context_id: context.id) |> Enum.map(& &1.id)
+
+      assert scoped.id in ids
+      refute unscoped.id in ids
     end
   end
 

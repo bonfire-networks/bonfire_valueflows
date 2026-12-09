@@ -173,6 +173,9 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           available_quantity: [
             resolve: &available_quantity_edge/3
           ],
+          minimum_quantity: [
+            resolve: &minimum_quantity_edge/3
+          ],
           resource_quantity: [
             resolve: &resource_quantity_edge/3
           ],
@@ -295,6 +298,9 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           triggered_by: [
             resolve: &ValueFlows.Claim.GraphQL.fetch_triggered_by_edge/3
           ],
+          settled_by: [
+            resolve: &ValueFlows.Claim.Settles.GraphQL.fetch_settled_by_edge/3
+          ],
           in_scope_of: [
             resolve: &scope_edge/3
           ]
@@ -308,6 +314,9 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           ],
           fulfills: [
             resolve: &ValueFlows.Planning.Fulfills.GraphQL.fetch_fulfills_edge/3
+          ],
+          settles: [
+            resolve: &ValueFlows.Claim.Settles.GraphQL.fetch_settles_edge/3
           ],
           realization_of: [
             resolve: &ValueFlows.Agreement.GraphQL.realization_of_edge/3
@@ -360,8 +369,15 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           to_location: [
             resolve: &ValueFlows.EconomicEvent.GraphQL.fetch_to_location_edge/3
           ],
-          triggered_by: [
-            resolve: &ValueFlows.EconomicEvent.GraphQL.fetch_triggered_by_edge/3
+          # `triggeredBy` is on Claim only, not on events
+          # triggered_by: [
+          #   resolve: &ValueFlows.EconomicEvent.GraphQL.fetch_triggered_by_edge/3
+          # ],
+          corrects: [
+            resolve: &ValueFlows.EconomicEvent.GraphQL.fetch_corrects_edge/3
+          ],
+          created: [
+            resolve: &ValueFlows.Util.GraphQL.fetch_created/3
           ],
           tags: [
             resolve: &tags_edges/3
@@ -503,6 +519,10 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           default_unit_of_effort: [
             resolve:
               &ValueFlows.Knowledge.ResourceSpecification.GraphQL.fetch_default_unit_of_effort_edge/3
+          ],
+          default_unit_of_resource: [
+            resolve:
+              &ValueFlows.Knowledge.ResourceSpecification.GraphQL.fetch_default_unit_of_resource_edge/3
           ],
           image: [
             resolve: &image_content_url/3

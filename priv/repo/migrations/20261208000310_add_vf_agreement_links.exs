@@ -16,8 +16,11 @@ defmodule ValueFlows.Repo.Migrations.AddVfAgreementLinks do
     for {table, columns} <- @tables do
       drop_mixin_view(table <> "_view")
 
+      # checked first, as adding a pointer also adds its foreign key, which `IF NOT EXISTS` doesn't guard
+      missing = Enum.reject(columns, &column_exists?(repo(), table, &1))
+
       alter table(table) do
-        for column <- columns, do: add_pointer(column, :weak, ValueFlows.Agreement, null: true)
+        for column <- missing, do: add_pointer(column, :weak, ValueFlows.Agreement, null: true)
         remove_if_exists(:agreed_in, :string)
       end
 

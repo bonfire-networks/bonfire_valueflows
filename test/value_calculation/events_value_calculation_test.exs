@@ -8,6 +8,7 @@ if Code.ensure_loaded?(ValueFlows.Observe.Simulate) do
     import ValueFlows.Test.Faking
     import ValueFlows.Observe.Simulate
 
+    alias ValueFlows.Claim
     alias ValueFlows.EconomicEvent.EconomicEvents
     alias ValueFlows.Knowledge.Action.Actions
 
@@ -21,9 +22,17 @@ if Code.ensure_loaded?(ValueFlows.Observe.Simulate) do
       :ok
     end
 
-    describe "create a reciprocal event" do
-      test "that has a matching action" do
+    # the claims a calculation made for an event
+    defp claims_for(event) do
+      from(c in Claim, where: c.triggered_by_id == ^event.id)
+      |> repo().all()
+      |> repo().preload([:resource_quantity, :effort_quantity])
+    end
+
+    describe "create a claim" do
+      test "that has a matching action, owed by the receiver of the event to its provider" do
         user = fake_agent!()
+        receiver = fake_agent!()
         action = action()
 
         calc =
@@ -34,17 +43,55 @@ if Code.ensure_loaded?(ValueFlows.Observe.Simulate) do
             formula: "(+ 1 effortQuantity)"
           })
 
-        event = fake_economic_event!(user, %{action: action.id})
+        event =
+          fake_economic_event!(user, %{
+            action: action.id,
+            provider: user.id,
+            receiver: receiver.id
+          })
 
-        assert {:ok, reciprocal} = EconomicEvents.one(calculated_using_id: calc.id)
-
-        assert reciprocal = EconomicEvents.preload_all(reciprocal)
-        assert reciprocal.action_id == calc.value_action_id
+        assert [claim] = claims_for(event)
+        assert claim.action_id == calc.value_action_id
+        assert claim.action_id == "raise"
+        assert claim.provider_id == receiver.id
+        assert claim.receiver_id == user.id
+        assert claim.triggered_by_id == event.id
 
         assert D.equal?(
-                 reciprocal.resource_quantity.has_numerical_value,
-                 D.add(1, reciprocal.effort_quantity.has_numerical_value)
+                 claim.resource_quantity.has_numerical_value,
+                 D.add(1, event.effort_quantity.has_numerical_value)
                )
+      end
+
+      test "and no reciprocal event" do
+        user = fake_agent!()
+        action = action()
+
+        calc =
+          fake_value_calculation!(user, %{
+            action: action.id,
+            value_action: "raise",
+            formula: "(+ 1 effortQuantity)"
+          })
+
+        assert {:ok, %{economic_event: event, claims: claims}} =
+                 EconomicEvents.create(
+                   user,
+                   economic_event(%{
+                     action: action.id,
+                     resource_quantity:
+                       Bonfire.Quantify.Simulate.measure(%{unit_id: calc.value_unit_id}),
+                     effort_quantity:
+                       Bonfire.Quantify.Simulate.measure(%{unit_id: calc.value_unit_id})
+                   })
+                 )
+
+        # control: the claim is made
+        assert [%Claim{id: claim_id}] = claims
+        assert [%Claim{id: ^claim_id}] = claims_for(event)
+
+        assert {:error, :not_found} = EconomicEvents.one(calculated_using_id: calc.id)
+        assert {:error, :not_found} = EconomicEvents.one(corrects_id: event.id)
       end
 
       test "effort quantity if action is work or use" do
@@ -56,22 +103,20 @@ if Code.ensure_loaded?(ValueFlows.Observe.Simulate) do
                  |> Faker.Util.pick()
                  |> Actions.action()
 
-        calc =
-          fake_value_calculation!(user, %{
-            action: action.id,
-            value_action: value_action.id,
-            formula: "(+ 1 resourceQuantity)"
-          })
+        fake_value_calculation!(user, %{
+          action: action.id,
+          value_action: value_action.id,
+          formula: "(+ 1 resourceQuantity)"
+        })
 
         event = fake_economic_event!(user, %{action: action.id})
 
-        assert {:ok, reciprocal} = EconomicEvents.one(calculated_using_id: calc.id)
-
-        assert reciprocal = EconomicEvents.preload_all(reciprocal)
+        assert [claim] = claims_for(event)
+        assert claim.action_id == value_action.id
 
         assert D.equal?(
-                 reciprocal.effort_quantity.has_numerical_value,
-                 D.add(1, reciprocal.resource_quantity.has_numerical_value)
+                 claim.effort_quantity.has_numerical_value,
+                 D.add(1, event.resource_quantity.has_numerical_value)
                )
       end
 
@@ -80,13 +125,12 @@ if Code.ensure_loaded?(ValueFlows.Observe.Simulate) do
         unit = fake_unit!(user)
         action = action()
 
-        calc =
-          fake_value_calculation!(user, %{
-            action: action.id,
-            # a random value action of "work" or "use" would put the result in the effort quantity instead
-            value_action: "raise",
-            formula: "(* quality resourceQuantity 2)"
-          })
+        fake_value_calculation!(user, %{
+          action: action.id,
+          # a random value action of "work" or "use" would put the result in the effort quantity instead
+          value_action: "raise",
+          formula: "(* quality resourceQuantity 2)"
+        })
 
         resource = fake_economic_resource!(user, %{}, unit)
 
@@ -113,12 +157,10 @@ if Code.ensure_loaded?(ValueFlows.Observe.Simulate) do
             unit
           )
 
-        assert {:ok, reciprocal} = EconomicEvents.one(calculated_using_id: calc.id)
-
-        assert reciprocal = EconomicEvents.preload_all(reciprocal)
+        assert [claim] = claims_for(event)
 
         assert D.equal?(
-                 reciprocal.resource_quantity.has_numerical_value,
+                 claim.resource_quantity.has_numerical_value,
                  D.mult(
                    D.from_float(phenon.formula_quantifier),
                    # the formula multiplies the quantity of the original event, not the one it produces
@@ -130,7 +172,7 @@ if Code.ensure_loaded?(ValueFlows.Observe.Simulate) do
                )
       end
 
-      # TODO: no behaviour is defined for the side effects of a calculation's reciprocal event: it is created without the resource of the original event (`create_reciprocal_events/1` drops `resource_inventoried_as_id` and the quantity ids), so `EventSideEffects` has no resource to move on it. Write the assertions once that is specified.
+      # TODO: no behaviour is defined for the side effects of a calculation's claim, which is made without the resource of the original event. Write the assertions once that is specified.
       @tag :skip
       test "side effects are computed correctly" do
         user = fake_agent!()

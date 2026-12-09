@@ -21,8 +21,13 @@ defmodule ValueFlows.Repo.Migrations.AddStageAndState do
       alter table(table) do
         for {name, type, ref} <- columns do
           case type do
-            :pointer -> add_pointer(name, :weak, ref, null: true)
-            type -> add_if_not_exists(name, type)
+            # checked first, as adding a pointer also adds its foreign key, which `IF NOT EXISTS` doesn't guard
+            :pointer ->
+              if !column_exists?(repo(), table, name),
+                do: add_pointer(name, :weak, ref, null: true)
+
+            type ->
+              add_if_not_exists(name, type)
           end
         end
       end

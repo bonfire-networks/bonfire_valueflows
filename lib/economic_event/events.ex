@@ -216,13 +216,13 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
   end
 
   @doc """
-  Creates the opposite of an event that moves a quantity between two resources (a transfer or a move): the provider and receiver, and the two resources, swapped, for the same quantity. The new event points to the first with `triggered_by`. If an event with the provider and receiver swapped already points to the first, that one is returned and nothing is created, so reversing an event again changes nothing. The user must be allowed to record the opposite event, as for any event.
+  Creates the opposite of an event that moves a quantity between two resources (a transfer or a move): the provider and receiver, and the two resources, swapped, for the same quantity. The new event points to the first with `corrects`. If an event with the provider and receiver swapped already corrects the first, that one is returned and nothing is created, so reversing an event again changes nothing. The user must be allowed to record the opposite event, as for any event.
   """
   def reverse(user, %EconomicEvent{} = event) do
     event = preload_all(event)
 
     reversal_filters = [
-      triggered_by_id: event.id,
+      corrects_id: event.id,
       provider_id: event.receiver_id,
       receiver_id: event.provider_id
     ]
@@ -233,7 +233,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
 
       repo().exists?(Queries.query(EconomicEvent, reversal_filters)) ->
         with {:ok, reversal} <- one(reversal_filters) do
-          {:ok, %{economic_event: preload_all(reversal), reciprocal_events: []}}
+          {:ok, %{economic_event: preload_all(reversal), claims: []}}
         end
 
       true ->
@@ -249,7 +249,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
             effort_quantity: Bonfire.Quantify.Measure.copy(event.effort_quantity),
             context_id: event.context_id,
             note: e(event, :note, nil),
-            triggered_by: event.id
+            corrects: event.id
           }
           # a quantity or note the first event does not have is left out
           |> Map.reject(fn {_key, value} -> is_nil(value) end)
@@ -647,8 +647,8 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
            {:ok, event} <-
              repo().insert(EconomicEvent.create_changeset(creator, new_event_attrs)),
            {:ok, event} <- post_create_event(event, creator, new_event_attrs),
-           {:ok, reciprocals} <- create_reciprocal_events(event) do
-        {:ok, %{economic_event: event, reciprocal_events: reciprocals}}
+           {:ok, claims} <- create_claims(event) do
+        {:ok, %{economic_event: event, claims: claims}}
       end
     end)
   end
@@ -686,44 +686,14 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
       else: true
   end
 
-  # Find value calculations related to event and run them, generating reciprocal events.
-  defp create_reciprocal_events(%{} = event) do
+  # Find the value calculation related to the event and run it, making a claim for the result: what the receiver of the event owes its provider in return, triggered by the event. No event is recorded for it, as it is not yet done.
+  defp create_claims(%{} = event) do
     case ValueCalculations.one([:default, event: event]) do
       # FIXME: throw error on multiple calcs
       {:ok, calc} ->
-        with {:ok, result} <- ValueCalculations.apply_to(event, calc) do
-          new_event_attrs =
-            event
-            |> struct_to_map()
-            |> Map.drop([
-              :resource_inventoried_as_id,
-              :to_resource_inventoried_as_id
-            ])
-            |> Map.drop([:resource_quantity_id, :effort_quantity_id])
-            |> Map.merge(%{
-              action_id: calc.value_action_id,
-              calculated_using_id: calc.id,
-              triggered_by_id: event.id
-            })
-            # don't overwrite if value not set
-            |> maybe_put(
-              :resource_conforms_to_id,
-              calc.value_resource_conforms_to_id
-            )
-            |> Map.put(
-              reciprocal_event_quantity_context(calc),
-              %{
-                unit_id: calc.value_unit_id,
-                has_numerical_value: result
-              }
-            )
-
-          # |> IO.inspect(label: "create_reciprocal_events")
-
-          EconomicEvent.create_changeset(event.creator, new_event_attrs)
-          |> EconomicEvent.validate_create_changeset()
-          |> repo().insert()
-          ~> post_create_event(event.creator, new_event_attrs)
+        with {:ok, result} <- ValueCalculations.apply_to(event, calc),
+             {:ok, claim} <- create_claim(event, calc, result) do
+          {:ok, [claim]}
         end
 
       {:error, :not_found} ->
@@ -731,12 +701,35 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
     end
   end
 
+  defp create_claim(event, calc, result) do
+    attrs =
+      %{action: calc.value_action_id, triggered_by: event.id}
+      # don't set if value not set
+      |> maybe_put(:resource_conforms_to, calc.value_resource_conforms_to_id)
+      |> Map.put(
+        claim_quantity_context(calc),
+        %{
+          unit_id: calc.value_unit_id,
+          has_numerical_value: result
+        }
+      )
+
+    case event do
+      %{provider_id: owed, receiver_id: owing} when is_binary(owed) and is_binary(owing) ->
+        ValueFlows.Claim.Claims.create(event.creator, %{id: owing}, %{id: owed}, attrs)
+
+      # an event with no provider or receiver leaves the claim without them
+      _ ->
+        ValueFlows.Claim.Claims.create(event.creator, attrs)
+    end
+  end
+
   # if valueAction is "work" or "use", calculate the effortQuantity, else calculate the resourceQuantity
-  defp reciprocal_event_quantity_context(%{value_action_id: action_id} = _calc)
+  defp claim_quantity_context(%{value_action_id: action_id} = _calc)
        when action_id in ["work", "use"],
        do: :effort_quantity
 
-  defp reciprocal_event_quantity_context(_calc), do: :resource_quantity
+  defp claim_quantity_context(_calc), do: :resource_quantity
 
   @doc "Updates an event. The user must be involved in it (provider or receiver) or be allowed to `:edit` it (creator, or granted `:edit`). An `upload:` option runs only after that check."
   # @spec update(%EconomicEvent{}, attrs :: map) :: {:ok, EconomicEvent.t()} | {:error, Changeset.t()}
@@ -973,7 +966,9 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
       :to_resource_inventoried_as_id,
       attr_get_id(attrs, :to_resource_inventoried_as)
     )
-    |> maybe_put(:triggered_by_id, attr_get_id(attrs, :triggered_by))
+    # `triggeredBy` is on Claim only, not on events
+    # |> maybe_put(:triggered_by_id, attr_get_id(attrs, :triggered_by))
+    |> maybe_put(:corrects_id, attr_get_id(attrs, :corrects))
     |> maybe_put(:realization_of_id, attr_get_id(attrs, :realization_of))
     |> maybe_put(:reciprocal_realization_of_id, attr_get_id(attrs, :reciprocal_realization_of))
     |> maybe_put(:at_location_id, attr_get_id(attrs, :at_location))

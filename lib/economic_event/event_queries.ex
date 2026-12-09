@@ -150,8 +150,13 @@ defmodule ValueFlows.EconomicEvent.Queries do
   def filter(q, {:reciprocal_realization_of_id, id}) when is_binary(id),
     do: where(q, [event: c], c.reciprocal_realization_of_id == ^id)
 
-  def filter(q, {:triggered_by_id, id}) when is_binary(id) do
-    where(q, [event: c], c.triggered_by_id == ^id)
+  # `triggeredBy` is on Claim only, not on events
+  # def filter(q, {:triggered_by_id, id}) when is_binary(id) do
+  #   where(q, [event: c], c.triggered_by_id == ^id)
+  # end
+
+  def filter(q, {:corrects_id, id}) when is_binary(id) do
+    where(q, [event: c], c.corrects_id == ^id)
   end
 
   def filter(q, {:context_id, id}) when is_binary(id) do
@@ -364,7 +369,8 @@ defmodule ValueFlows.EconomicEvent.Queries do
       :to_resource_inventoried_as,
       :provider,
       :receiver,
-      :triggered_by,
+      # :triggered_by, (`triggeredBy` is on Claim only, not on events)
+      :corrects,
       :calculated_using,
       effort_quantity: [:unit],
       resource_quantity: [:unit]

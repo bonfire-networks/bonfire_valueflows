@@ -61,8 +61,6 @@ defmodule ValueFlows.EconomicEvent.EventsGraphQLTest do
       receiver = fake_agent!()
       action = action()
 
-      triggered_by = fake_economic_event!(user, %{}, unit)
-
       event =
         fake_economic_event!(
           user,
@@ -73,7 +71,6 @@ defmodule ValueFlows.EconomicEvent.EventsGraphQLTest do
             action: action.id,
             input_of: fake_process!(user).id,
             output_of: fake_process!(user).id,
-            triggered_by: triggered_by.id,
             resource_conforms_to: fake_resource_specification!(user).id,
             resource_inventoried_as: fake_economic_resource!(user, %{}, unit).id,
             to_resource_inventoried_as: fake_economic_resource!(receiver, %{}, unit).id,
@@ -401,18 +398,55 @@ defmodule ValueFlows.EconomicEvent.EventsGraphQLTest do
       assert event["atLocation"]["id"] == geo.id
     end
 
-    test "create an economic event triggered by another economic event" do
+    test "an economic event has no triggeredBy field, and its create params have no triggeredBy" do
+      user = fake_agent!()
+      conn = user_conn(user)
+
+      # control: `corrects` is still there
+      assert %{"data" => %{"__type" => %{"fields" => fields}}} =
+               gql_post_200(conn, %{
+                 query: ~s|{ __type(name: "EconomicEvent") { fields { name } } }|
+               })
+
+      names = Enum.map(fields, & &1["name"])
+      assert "corrects" in names
+      refute "triggeredBy" in names
+
+      assert %{"data" => %{"__type" => %{"inputFields" => create_fields}}} =
+               gql_post_200(conn, %{
+                 query: ~s|{ __type(name: "EconomicEventCreateParams") { inputFields { name } } }|
+               })
+
+      refute "triggeredBy" in Enum.map(create_fields, & &1["name"])
+
+      assert %{"data" => %{"__type" => %{"inputFields" => update_fields}}} =
+               gql_post_200(conn, %{
+                 query: ~s|{ __type(name: "EconomicEventUpdateParams") { inputFields { name } } }|
+               })
+
+      refute "triggeredBy" in Enum.map(update_fields, & &1["name"])
+
+      # control: Claim keeps its own
+      assert %{"data" => %{"__type" => %{"fields" => claim_fields}}} =
+               gql_post_200(conn, %{
+                 query: ~s|{ __type(name: "Claim") { fields { name } } }|
+               })
+
+      assert "triggeredBy" in Enum.map(claim_fields, & &1["name"])
+    end
+
+    test "create an economic event that corrects another economic event" do
       user = fake_agent!()
       unit = maybe_fake_unit(user)
 
-      trigger = fake_economic_event!(user, %{}, unit)
-      q = create_economic_event_mutation(fields: [triggered_by: [:id]])
+      wrong = fake_economic_event!(user, %{}, unit)
+      q = create_economic_event_mutation(fields: [corrects: [:id]])
       conn = user_conn(user)
 
       vars = %{
         event:
           economic_event_input(%{
-            "triggered_by" => trigger.id
+            "corrects" => wrong.id
           })
       }
 
@@ -422,7 +456,24 @@ defmodule ValueFlows.EconomicEvent.EventsGraphQLTest do
                ]
 
       assert_economic_event(event)
-      assert event["triggeredBy"]["id"] == trigger.id
+      assert event["corrects"]["id"] == wrong.id
+    end
+
+    test "an economic event has a created date, from its id" do
+      user = fake_agent!()
+
+      q = create_economic_event_mutation(fields: [:created])
+      conn = user_conn(user)
+
+      vars = %{event: economic_event_input()}
+
+      assert event =
+               grumble_post_key(q, conn, :create_economic_event, vars)[
+                 "economicEvent"
+               ]
+
+      assert {:ok, created, _} = DateTime.from_iso8601(event["created"])
+      assert DateTime.diff(DateTime.utc_now(), created) in -60..60
     end
 
     test "create an economic event with tags" do

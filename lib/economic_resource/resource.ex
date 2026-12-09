@@ -37,6 +37,9 @@ defmodule ValueFlows.EconomicResource do
 
     belongs_to(:contained_in, EconomicResource)
 
+    # optional context as in_scope_of
+    belongs_to(:context, Needle.Pointer)
+
     # the spec's range for `state` is a string, no longer an Action
     # belongs_to(:state, Action, type: :string)
     field(:state_id, :string)
@@ -70,7 +73,7 @@ defmodule ValueFlows.EconomicResource do
 
   @required ~w(name is_public)a
   @cast @required ++
-          ~w(note tracking_identifier current_location_id is_disabled image_id allow_negative)a ++
+          ~w(note tracking_identifier current_location_id is_disabled image_id allow_negative context_id)a ++
           ~w(primary_accountable_id state_id stage_id contained_in_id unit_of_effort_id conforms_to_id current_location_id)a
 
   def create_changeset(

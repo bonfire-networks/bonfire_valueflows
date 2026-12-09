@@ -248,6 +248,188 @@ defmodule ValueFlows.Knowledge.ResourceSpecification.GraphQLTest do
     end
   end
 
+  describe "defaultUnitOfEffort" do
+    test "can be set on create, changed on update, and left when not given" do
+      user = fake_agent!()
+      conn = user_conn(user)
+      unit = maybe_fake_unit(user)
+      other = maybe_fake_unit(user)
+
+      q =
+        create_resource_specification_mutation(fields: [default_unit_of_effort: [:id]])
+
+      assert created =
+               grumble_post_key(
+                 q,
+                 conn,
+                 :create_resource_specification,
+                 %{
+                   resource_specification:
+                     resource_specification_input(%{"defaultUnitOfEffort" => unit.id})
+                 }
+               )["resourceSpecification"]
+
+      assert created["defaultUnitOfEffort"]["id"] == unit.id
+
+      assert updated =
+               grumble_post_key(
+                 update_resource_specification_mutation(fields: [default_unit_of_effort: [:id]]),
+                 conn,
+                 :update_resource_specification,
+                 %{
+                   resource_specification: %{
+                     "id" => created["id"],
+                     "defaultUnitOfEffort" => other.id
+                   }
+                 }
+               )["resourceSpecification"]
+
+      assert updated["defaultUnitOfEffort"]["id"] == other.id
+
+      assert updated =
+               grumble_post_key(
+                 update_resource_specification_mutation(fields: [default_unit_of_effort: [:id]]),
+                 conn,
+                 :update_resource_specification,
+                 %{resource_specification: %{"id" => created["id"], "note" => "a new note"}}
+               )["resourceSpecification"]
+
+      assert updated["defaultUnitOfEffort"]["id"] == other.id
+    end
+  end
+
+  describe "defaultUnitOfResource" do
+    test "can be set on create, changed on update, and left when not given" do
+      user = fake_agent!()
+      conn = user_conn(user)
+      unit = maybe_fake_unit(user)
+      other = maybe_fake_unit(user)
+
+      q =
+        create_resource_specification_mutation(fields: [default_unit_of_resource: [:id]])
+
+      assert created =
+               grumble_post_key(
+                 q,
+                 conn,
+                 :create_resource_specification,
+                 %{
+                   resource_specification:
+                     resource_specification_input(%{"defaultUnitOfResource" => unit.id})
+                 }
+               )["resourceSpecification"]
+
+      assert created["defaultUnitOfResource"]["id"] == unit.id
+
+      assert fetched =
+               grumble_post_key(
+                 resource_specification_query(fields: [default_unit_of_resource: [:id]]),
+                 conn,
+                 :resource_specification,
+                 %{id: created["id"]}
+               )
+
+      assert fetched["defaultUnitOfResource"]["id"] == unit.id
+
+      assert updated =
+               grumble_post_key(
+                 update_resource_specification_mutation(
+                   fields: [default_unit_of_resource: [:id]]
+                 ),
+                 conn,
+                 :update_resource_specification,
+                 %{
+                   resource_specification: %{
+                     "id" => created["id"],
+                     "defaultUnitOfResource" => other.id
+                   }
+                 }
+               )["resourceSpecification"]
+
+      assert updated["defaultUnitOfResource"]["id"] == other.id
+
+      assert updated =
+               grumble_post_key(
+                 update_resource_specification_mutation(
+                   fields: [default_unit_of_resource: [:id]]
+                 ),
+                 conn,
+                 :update_resource_specification,
+                 %{resource_specification: %{"id" => created["id"], "note" => "a new note"}}
+               )["resourceSpecification"]
+
+      assert updated["defaultUnitOfResource"]["id"] == other.id
+    end
+  end
+
+  describe "mediumOfExchange" do
+    test "is false when not given, and the value it was created with otherwise" do
+      user = fake_agent!()
+      conn = user_conn(user)
+      q = create_resource_specification_mutation(fields: [:medium_of_exchange])
+
+      assert default =
+               grumble_post_key(
+                 q,
+                 conn,
+                 :create_resource_specification,
+                 %{resource_specification: resource_specification_input()}
+               )["resourceSpecification"]
+
+      assert default["mediumOfExchange"] == false
+
+      assert created =
+               grumble_post_key(
+                 q,
+                 conn,
+                 :create_resource_specification,
+                 %{
+                   resource_specification:
+                     resource_specification_input(%{"mediumOfExchange" => true})
+                 }
+               )["resourceSpecification"]
+
+      assert created["mediumOfExchange"] == true
+
+      assert fetched =
+               grumble_post_key(
+                 resource_specification_query(fields: [:medium_of_exchange]),
+                 conn,
+                 :resource_specification,
+                 %{id: created["id"]}
+               )
+
+      assert fetched["mediumOfExchange"] == true
+    end
+
+    test "an update changes it, and leaves it when not given" do
+      user = fake_agent!()
+      conn = user_conn(user)
+      spec = fake_resource_specification!(user, %{medium_of_exchange: true})
+      q = update_resource_specification_mutation(fields: [:medium_of_exchange])
+
+      assert updated =
+               grumble_post_key(
+                 q,
+                 conn,
+                 :update_resource_specification,
+                 %{resource_specification: %{"id" => spec.id, "note" => "a new note"}}
+               )["resourceSpecification"]
+
+      assert updated["mediumOfExchange"] == true
+
+      assert updated =
+               grumble_post_key(
+                 q,
+                 conn,
+                 :update_resource_specification,
+                 %{resource_specification: %{"id" => spec.id, "mediumOfExchange" => false}}
+               )["resourceSpecification"]
+
+      assert updated["mediumOfExchange"] == false
+    end
+  end
+
   describe "deleteResourceSpecification" do
     test "deletes an existing resource specification" do
       user = fake_agent!()

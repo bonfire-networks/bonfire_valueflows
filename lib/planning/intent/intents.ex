@@ -149,6 +149,7 @@ defmodule ValueFlows.Planning.Intent.Intents do
       :resource_inventoried_as,
       :resource_conforms_to,
       available_quantity: [:unit],
+      minimum_quantity: [:unit],
       effort_quantity: [:unit],
       resource_quantity: [:unit]
     ])

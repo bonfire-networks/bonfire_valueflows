@@ -157,6 +157,20 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
       {:ok, nil}
     end
 
+    def fetch_default_unit_of_resource_edge(
+          %{default_unit_of_resource_id: id} = thing,
+          _,
+          _
+        )
+        when not is_nil(id) do
+      thing = repo().preload(thing, :default_unit_of_resource)
+      {:ok, Map.get(thing, :default_unit_of_resource)}
+    end
+
+    def fetch_default_unit_of_resource_edge(_, _, _) do
+      {:ok, nil}
+    end
+
     def fetch_conforming_resources_edge(%{conforms_to: id}, page_opts, info)
         when not is_nil(id) do
       ValueFlows.EconomicResource.GraphQL.spec_conforms_to_resources(

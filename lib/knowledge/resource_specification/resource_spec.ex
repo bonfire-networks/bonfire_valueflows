@@ -21,6 +21,7 @@ defmodule ValueFlows.Knowledge.ResourceSpecification do
     field(:note, :string)
 
     field(:substitutable, :boolean, default: false)
+    field(:medium_of_exchange, :boolean, default: false)
 
     belongs_to(:image, Bonfire.Files.Media)
 
@@ -29,6 +30,7 @@ defmodule ValueFlows.Knowledge.ResourceSpecification do
 
     # TODO hook up unit to contexts/resolvers
     belongs_to(:default_unit_of_effort, Unit, on_replace: :nilify)
+    belongs_to(:default_unit_of_resource, Unit, on_replace: :nilify)
 
     belongs_to(:creator, ValueFlows.Util.user_schema())
     belongs_to(:context, Needle.Pointer)
@@ -47,7 +49,7 @@ defmodule ValueFlows.Knowledge.ResourceSpecification do
   end
 
   @required ~w(name is_public)a
-  @cast @required ++ ~w(note is_disabled context_id image_id substitutable)a
+  @cast @required ++ ~w(note is_disabled context_id image_id substitutable medium_of_exchange)a
 
   def create_changeset(
         creator,
@@ -78,10 +80,8 @@ defmodule ValueFlows.Knowledge.ResourceSpecification do
       ) do
     %ResourceSpecification{}
     |> Changeset.cast(attrs, @cast)
-    |> Changeset.change(
-      default_unit_of_effort_id: Enums.attr_get_id(attrs, :default_unit_of_effort),
-      is_public: true
-    )
+    |> Changeset.change(is_public: true)
+    |> change_units(attrs)
     |> Changeset.validate_required(@required)
     |> common_changeset()
   end
@@ -93,26 +93,39 @@ defmodule ValueFlows.Knowledge.ResourceSpecification do
       ) do
     resource_spec
     |> Changeset.cast(attrs, @cast)
-    |> Changeset.change(
-      context_id: context.id,
-      default_unit_of_effort_id: Enums.attr_get_id(attrs, :default_unit_of_effort)
-    )
+    |> Changeset.change(context_id: context.id)
+    |> change_units(attrs)
     |> common_changeset()
   end
 
   def update_changeset(%ResourceSpecification{} = resource_spec, attrs) do
     resource_spec
     |> Changeset.cast(attrs, @cast)
-    |> Changeset.change(
-      default_unit_of_effort_id: Enums.attr_get_id(attrs, :default_unit_of_effort)
-    )
+    |> change_units(attrs)
     |> common_changeset()
+  end
+
+  # a unit is changed only when given, so an update that doesn't mention it leaves it
+  defp change_units(changeset, attrs) do
+    Enum.reduce(
+      [
+        default_unit_of_effort: :default_unit_of_effort_id,
+        default_unit_of_resource: :default_unit_of_resource_id
+      ],
+      changeset,
+      fn {key, field}, changeset ->
+        if is_map(attrs) and Map.has_key?(attrs, key),
+          do: Changeset.put_change(changeset, field, Enums.attr_get_id(attrs, key)),
+          else: changeset
+      end
+    )
   end
 
   defp common_changeset(changeset) do
     changeset
     # the column cannot be null: an explicit null means the default
     |> Changeset.update_change(:substitutable, &(&1 || false))
+    |> Changeset.update_change(:medium_of_exchange, &(&1 || false))
     |> change_public()
     |> change_disabled()
   end

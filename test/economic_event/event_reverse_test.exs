@@ -1,6 +1,6 @@
 defmodule ValueFlows.EconomicEvent.EventReverseTest do
   @moduledoc """
-  `reverse/2` creates the opposite of an event, pointing to the first, and reversing an event again returns the reversal that exists.
+  `reverse/2` creates the opposite of an event, correcting the first, and reversing an event again returns the reversal that exists.
   """
   use Bonfire.ValueFlows.DataCase, async: true
 
@@ -60,7 +60,7 @@ defmodule ValueFlows.EconomicEvent.EventReverseTest do
 
       assert {:ok, %{economic_event: reversal}} = EconomicEvents.reverse(ctx.alice, first)
 
-      assert reversal.triggered_by_id == first.id
+      assert reversal.corrects_id == first.id
       assert reversal.resource_inventoried_as_id == ctx.to.id
       assert reversal.to_resource_inventoried_as_id == ctx.from.id
       assert onhand(ctx.from) == 10

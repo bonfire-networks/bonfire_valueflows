@@ -83,6 +83,61 @@ defmodule ValueFlows.EconomicResource.GraphQLTest do
     end
   end
 
+  describe "economicResource.inScopeOf" do
+    test "returns the scope of the resource" do
+      user = fake_agent!()
+      parent = fake_agent!()
+      resource = fake_economic_resource!(user, %{in_scope_of: [parent.id]})
+
+      q = economic_resource_query(fields: [in_scope_of: [:__typename]])
+      conn = user_conn(user)
+      assert fetched = grumble_post_key(q, conn, :economic_resource, %{id: resource.id})
+      assert hd(fetched["inScopeOf"])["__typename"] == "Person"
+    end
+
+    test "returns a group scope as a Category" do
+      user = fake_agent!()
+      group = Bonfire.Classify.Simulate.fake_group!(user)
+      resource = fake_economic_resource!(user, %{in_scope_of: [group.id]})
+
+      q = economic_resource_query(fields: [in_scope_of: [:__typename]])
+      conn = user_conn(user)
+      assert fetched = grumble_post_key(q, conn, :economic_resource, %{id: resource.id})
+      assert hd(fetched["inScopeOf"])["__typename"] == "Category"
+    end
+
+    test "is empty for an unscoped resource" do
+      user = fake_agent!()
+      resource = fake_economic_resource!(user)
+
+      q = economic_resource_query(fields: [in_scope_of: [:__typename]])
+      conn = user_conn(user)
+      assert fetched = grumble_post_key(q, conn, :economic_resource, %{id: resource.id})
+      assert fetched["inScopeOf"] in [nil, []]
+    end
+
+    test "a new resource made through an event's newInventoriedResource takes the given scope" do
+      user = fake_agent!()
+      parent = fake_agent!()
+
+      q =
+        create_economic_event_mutation([fields: [provider: [:id]]],
+          fields: [:id, in_scope_of: [:__typename]]
+        )
+
+      vars = %{
+        event: economic_event_input(%{"action" => "produce"}),
+        newInventoriedResource: economic_resource_input(%{"inScopeOf" => [parent.id]})
+      }
+
+      assert response =
+               grumble_post_key(q, user_conn(user), :create_economic_event, vars, "test", false)
+
+      assert [scope] = response["economicResource"]["inScopeOf"]
+      assert scope["__typename"] == "Person"
+    end
+  end
+
   describe "economicResources connection" do
     defp fake_resources_and_deleted!(user) do
       resources = some(5, fn -> fake_economic_resource!(user) end)

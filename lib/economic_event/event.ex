@@ -58,7 +58,10 @@ defmodule ValueFlows.EconomicEvent do
     belongs_to(:at_location, Bonfire.Geolocate.Geolocation)
     belongs_to(:to_location, Bonfire.Geolocate.Geolocation)
 
-    belongs_to(:triggered_by, EconomicEvent)
+    # `triggeredBy` is on Claim only, not on events
+    # belongs_to(:triggered_by, EconomicEvent)
+
+    belongs_to(:corrects, EconomicEvent)
 
     belongs_to(:calculated_using, ValueCalculation)
 
@@ -86,7 +89,7 @@ defmodule ValueFlows.EconomicEvent do
   @cast @required ++
           ~w(note resource_classified_as has_beginning has_end has_point_in_time is_disabled state)a ++
           ~w(input_of_id output_of_id resource_conforms_to_id resource_inventoried_as_id to_resource_inventoried_as_id)a ++
-          ~w(triggered_by_id at_location_id to_location_id context_id calculated_using_id realization_of_id reciprocal_realization_of_id)a
+          ~w(corrects_id at_location_id to_location_id context_id calculated_using_id realization_of_id reciprocal_realization_of_id)a
 
   def create_changeset(
         %{} = creator,

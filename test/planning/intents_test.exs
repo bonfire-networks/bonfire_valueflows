@@ -45,6 +45,20 @@ defmodule ValueFlows.Planning.Intent.IntentsTest do
       assert_intent(intent)
     end
 
+    test "can create an intent with a minimum quantity" do
+      user = fake_agent!()
+      unit = maybe_fake_unit(user)
+
+      measures = %{
+        minimum_quantity: Bonfire.Quantify.Simulate.measure(%{unit_id: unit.id})
+      }
+
+      assert {:ok, intent} = Intents.create(user, intent(measures))
+      assert_intent(intent)
+      assert intent.minimum_quantity_id
+      assert intent.minimum_quantity.unit.id == unit.id
+    end
+
     test "can create an intent with provider and receiver" do
       user = fake_agent!()
 
@@ -142,6 +156,21 @@ defmodule ValueFlows.Planning.Intent.IntentsTest do
       assert intent.effort_quantity_id == updated.effort_quantity_id
       assert intent.resource_quantity_id != updated.resource_quantity_id
       assert intent.available_quantity_id != updated.available_quantity_id
+    end
+
+    test "updates the minimum quantity of an intent" do
+      user = fake_agent!()
+      unit = maybe_fake_unit(user)
+      intent = fake_intent!(user)
+
+      measures = %{
+        minimum_quantity: Bonfire.Quantify.Simulate.measure(%{unit_id: unit.id})
+      }
+
+      assert {:ok, updated} = Intents.update(user, intent, intent(measures))
+      assert_intent(updated)
+      assert updated.minimum_quantity_id
+      assert intent.minimum_quantity_id != updated.minimum_quantity_id
     end
 
     test "fails if we don't have permission" do

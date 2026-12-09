@@ -89,7 +89,8 @@ defmodule ValueFlows.Knowledge.ResourceSpecification.ResourceSpecifications do
     repo().transact_with(fn ->
       resource_spec =
         repo().preload(resource_spec, [
-          :default_unit_of_effort
+          :default_unit_of_effort,
+          :default_unit_of_resource
         ])
 
       attrs = prepare_attrs(attrs)

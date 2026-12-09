@@ -46,6 +46,12 @@ defmodule ValueFlows.Knowledge.ResourceSpecification.Queries do
     )
   end
 
+  def join_to(q, :default_unit_of_resource, jq) do
+    join(q, jq, [resource_spec: c], u in assoc(c, :default_unit_of_resource),
+      as: :default_unit_of_resource
+    )
+  end
+
   ### filter/2
 
   ## by many
@@ -205,6 +211,12 @@ defmodule ValueFlows.Knowledge.ResourceSpecification.Queries do
     q
     |> join_to(:default_unit_of_effort)
     |> preload([default_unit_of_effort: u], default_unit_of_effort: u)
+  end
+
+  def filter(q, {:preload, :default_unit_of_resource}) do
+    q
+    |> join_to(:default_unit_of_resource)
+    |> preload([default_unit_of_resource: u], default_unit_of_resource: u)
   end
 
   # pagination

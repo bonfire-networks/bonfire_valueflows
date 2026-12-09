@@ -59,8 +59,9 @@ defmodule ValueFlows.EconomicEvent.Migrations do
 
       add_pointer(:at_location_id, :weak, Bonfire.Geolocate.Geolocation, null: true)
 
+      # the column is gone: `triggeredBy` is on Claim only, not on events
       # add_pointer(:triggered_by_id, :weak, EconomicEvent, null: true)
-      add_pointer(:triggered_by_id, :weak, @event_table, null: true)
+      # add_pointer(:triggered_by_id, :weak, @event_table, null: true)
 
       add_pointer(:calculated_using_id, :weak, ValueFlows.ValueCalculation, null: true)
 

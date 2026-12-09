@@ -34,10 +34,13 @@ defmodule ValueFlows.AllMigrations do
     ValueFlows.AgreementBundle.Migrations.up()
 
     ValueFlows.Planning.Fulfills.Migrations.up()
+
+    ValueFlows.Claim.Settles.Migrations.up()
   end
 
   def down do
-    # first: its foreign keys reference the event and commitment tables
+    # first: their foreign keys reference the event, commitment and claim tables
+    ValueFlows.Claim.Settles.Migrations.down()
     ValueFlows.Planning.Fulfills.Migrations.down()
 
     ValueFlows.Planning.Intent.Migrations.down()

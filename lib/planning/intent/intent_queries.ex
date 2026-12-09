@@ -67,6 +67,10 @@ defmodule ValueFlows.Planning.Intent.Queries do
     join(q, jq, [intent: c], q in assoc(c, :available_quantity), as: :available_quantity)
   end
 
+  def join_to(q, :minimum_quantity, jq) do
+    join(q, jq, [intent: c], q in assoc(c, :minimum_quantity), as: :minimum_quantity)
+  end
+
   def filter(q, :deleted, true) do
     where(q, [intent: c], not is_nil(c.deleted_at))
   end
@@ -390,8 +394,8 @@ defmodule ValueFlows.Planning.Intent.Queries do
 
   def filter(q, {:preload, :quantities}) do
     q
-    |> join_to([:available_quantity, :effort_quantity, :resource_quantity])
-    |> preload([:available_quantity, :effort_quantity, :resource_quantity])
+    |> join_to([:available_quantity, :minimum_quantity, :effort_quantity, :resource_quantity])
+    |> preload([:available_quantity, :minimum_quantity, :effort_quantity, :resource_quantity])
   end
 
   # pagination

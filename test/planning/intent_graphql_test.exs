@@ -327,6 +327,46 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
       assert intent["availableQuantity"]["hasNumericalValue"] == "12.5"
     end
 
+    test "creates a new intent with a minimum quantity" do
+      user = fake_agent!()
+      unit = maybe_fake_unit(user)
+
+      q =
+        create_intent_mutation(
+          fields: [
+            minimum_quantity: [:has_numerical_value, has_unit: [:id, :label]]
+          ]
+        )
+
+      conn = user_conn(user)
+
+      vars = %{
+        intent:
+          intent_input(%{
+            "minimumQuantity" =>
+              Bonfire.Quantify.Simulate.measure_input(unit, %{"hasNumericalValue" => "3.5"})
+          })
+      }
+
+      assert intent = grumble_post_key(q, conn, :create_intent, vars)["intent"]
+      assert_intent(intent)
+
+      assert intent["minimumQuantity"]["hasNumericalValue"] == "3.5"
+      assert intent["minimumQuantity"]["hasUnit"]["id"] == unit.id
+
+      assert fetched =
+               grumble_post_key(
+                 intent_query(
+                   fields: [minimum_quantity: [:has_numerical_value, has_unit: [:id]]]
+                 ),
+                 conn,
+                 :intent,
+                 %{id: intent["id"]}
+               )
+
+      assert fetched["minimumQuantity"]["hasNumericalValue"] == "3.5"
+    end
+
     test "creates a new offer given valid attributes" do
       user = fake_agent!()
       q = create_offer_mutation(fields: [provider: [:id]])
@@ -520,6 +560,34 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
       assert updated != intent
       assert_intent(updated, resp)
       assert updated.available_quantity_id != intent.available_quantity_id
+    end
+
+    test "updates the minimum quantity of an intent" do
+      user = fake_agent!()
+      unit = maybe_fake_unit(user)
+      intent = fake_intent!(user)
+
+      q =
+        update_intent_mutation(
+          fields: [minimum_quantity: [:has_numerical_value, has_unit: [:id]]]
+        )
+
+      conn = user_conn(user)
+
+      vars = %{
+        intent:
+          intent_input(%{
+            "id" => intent.id,
+            "minimumQuantity" =>
+              Bonfire.Quantify.Simulate.measure_input(unit, %{"hasNumericalValue" => "7.5"})
+          })
+      }
+
+      assert resp = grumble_post_key(q, conn, :update_intent, vars)["intent"]
+      assert resp["minimumQuantity"]["hasNumericalValue"] == "7.5"
+
+      assert {:ok, updated} = Intents.one(id: intent.id)
+      assert updated.minimum_quantity_id
     end
 
     test "updates an existing intent with a scope" do

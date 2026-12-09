@@ -10,6 +10,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsTest do
   import ValueFlows.Test.Faking
 
   alias ValueFlows.EconomicEvent.EconomicEvents
+  alias ValueFlows.EconomicResource.EconomicResources
 
   describe "one" do
     test "fetches an existing economic event by ID" do
@@ -164,6 +165,29 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsTest do
                attrs.to_resource_inventoried_as
     end
 
+    test "a transfer into a new resource gives it the scope of the resource it came from" do
+      user = fake_agent!()
+      unit = maybe_fake_unit(user)
+      context = fake_agent!()
+      from = fake_economic_resource!(user, %{in_scope_of: [context.id]}, unit)
+
+      assert {:ok, %{economic_event: event}} =
+               EconomicEvents.create(
+                 user,
+                 economic_event(%{
+                   action: "transfer",
+                   resource_inventoried_as: from.id,
+                   resource_quantity: %{unit_id: unit.id, has_numerical_value: 1}
+                 })
+               )
+
+      assert new_id = event.to_resource_inventoried_as_id
+      refute new_id == from.id
+
+      assert {:ok, new_resource} = EconomicResources.one(id: new_id)
+      assert new_resource.context_id == context.id
+    end
+
     test "can create an economic event with resource_conforms_to" do
       user = fake_agent!()
 
@@ -242,19 +266,42 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsTest do
       assert event.at_location.id == attrs.at_location
     end
 
-    test "can create an economic event triggered_by another event" do
+    test "an economic event has no triggered_by, and an event given one ignores it" do
       user = fake_agent!()
 
-      triggered_by = fake_economic_event!(user)
+      other = fake_economic_event!(user)
+
+      # control: the event schema still has its other link to an event
+      assert :corrects in ValueFlows.EconomicEvent.__schema__(:associations)
+      refute :triggered_by in ValueFlows.EconomicEvent.__schema__(:associations)
+      refute :triggered_by_id in ValueFlows.EconomicEvent.__schema__(:fields)
+
+      assert {:ok, %{economic_event: event}} =
+               EconomicEvents.create(user, economic_event(%{triggered_by: other.id}))
+
+      assert_economic_event(event)
+      refute Map.has_key?(event, :triggered_by_id)
+    end
+
+    test "can create an economic event that corrects another event, and filter by it" do
+      user = fake_agent!()
+
+      wrong = fake_economic_event!(user)
 
       attrs = %{
-        triggered_by: triggered_by.id
+        corrects: wrong.id
       }
 
       assert {:ok, %{economic_event: event}} = EconomicEvents.create(user, economic_event(attrs))
 
       assert_economic_event(event)
-      assert event.triggered_by.id == attrs.triggered_by
+      assert event.corrects.id == wrong.id
+
+      other = fake_economic_event!(user)
+
+      assert {:ok, [found]} = EconomicEvents.many(corrects_id: wrong.id)
+      assert found.id == event.id
+      refute found.id == other.id
     end
   end
 
