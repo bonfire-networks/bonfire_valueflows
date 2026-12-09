@@ -1,8 +1,8 @@
 defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
   @moduledoc """
-  Compares Bonfire's ValueFlows GraphQL SDL with the vf-graphql schema it follows, and vf-graphql with the ValueFlows spec vocabulary.
+  Compares Bonfire's ValueFlows GraphQL SDL with the vf-graphql schema it follows, and both with the spec GraphQL that LinkML generates from ValueFlows' own LinkML schema.
 
-  Both comparisons parse GraphQL with Absinthe's own parser. Comments are not in its AST, so markers are read from the raw lines next to each definition's line number.
+  All comparisons parse GraphQL with Absinthe's own parser. Comments are not in its AST, so markers are read from the raw lines next to each definition's line number.
 
   Rules for Bonfire's SDL versus vf-graphql:
   - A type or field in both must match: type, nullability, list-ness, argument names and types, input fields and enum values.
@@ -10,13 +10,16 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
   - In vf-graphql only: allowed when a `# TODO: Type.field` comment sits inside that type, or `# TODO: Type` anywhere in the Bonfire SDL files for a whole type.
   - Types that vf-graphql does not define are out of scope. The root `Query` and `Mutation` fields are compared, but Bonfire-only root fields never fail.
 
-  Rules for vf-graphql versus the spec:
-  - (A) a vf-graphql type or field with no spec term.
-  - (B) a spec property missing from the vf-graphql type of its domain.
-  - (C) a different range type, or single versus list.
-  - API plumbing the spec does not model is skipped, see the `@plumbing_*` attributes.
+  Rules for a side (Bonfire, then vf-graphql) versus the spec GraphQL, for the spec's object types and their fields only:
+  - (A) a side type or field with no spec counterpart, for types the spec has. A side type the spec lacks is listed by name once. On the Bonfire side a `# Bonfire-only` marker allows it.
+  - (B) a spec field or type missing on the side. On the Bonfire side a `# TODO: Type.field` (or `# TODO: Type`) marker allows it.
+  - (C) a shape mismatch: scalar or object type, single versus list, or a spec `!` the side lacks. List items' non-null-ness is ignored.
+  - Stricter than the spec: the side has `!` where the spec has none. Reported, but does not fail on its own.
+  - Union ranges: the spec types `hasInput`, `hasOutput` and `planIncludes` as `[String]`, as LinkML cannot express their union ranges. They are listed apart and do not fail.
+  - Root types, inputs, connections, edges and responses do not exist in the spec schema, so they are not compared here, and neither are Bonfire's root `Query` and `Mutation` fields.
+  - Side API plumbing fields and types are skipped, see the `@plumbing_*` attributes.
 
-  Both clones are read-only inputs. Set `VF_GRAPHQL_PATH` and `VF_SPEC_TTL_PATH` to override their locations.
+  The spec GraphQL file comes from `just test-vf-alignment`, which generates it with `uvx --from linkml gen-graphql` and sets `VF_SPEC_GRAPHQL_PATH`. The clones are read-only inputs. Set `VF_GRAPHQL_PATH` to override the vf-graphql location.
   """
   use ExUnit.Case, async: true
 
@@ -24,17 +27,19 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
 
   @app_root File.cwd!()
   @vf_path System.get_env("VF_GRAPHQL_PATH") || Path.expand("../vf-graphql", @app_root)
-  @ttl_path System.get_env("VF_SPEC_TTL_PATH") ||
-              Path.expand("../../valueflows-website/assets/all_vf.TTL", @app_root)
+  @spec_path System.get_env("VF_SPEC_GRAPHQL_PATH") ||
+               Path.join(@app_root, "_build/vf-alignment/valueflows.graphql")
 
   @moduletag Bonfire.Common.RuntimeConfig.skip_in_ci()
 
   @vf_missing if File.dir?(@vf_path),
                 do: [],
                 else: [skip: "vf-graphql clone not found at #{@vf_path} (set VF_GRAPHQL_PATH)"]
-  @ttl_missing if File.regular?(@ttl_path),
-                 do: [],
-                 else: [skip: "spec TTL not found at #{@ttl_path} (set VF_SPEC_TTL_PATH)"]
+  @spec_missing if File.regular?(@spec_path),
+                  do: [],
+                  else: [
+                    skip: "spec GraphQL not found at #{@spec_path}, run `just test-vf-alignment`"
+                  ]
 
   # The SDL files Bonfire's ValueFlows schema loads, as {extension, file}.
   @bonfire_sdl [
@@ -59,42 +64,20 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
   @todo_marker ~r/^\s*#\s*TODO:\s*([A-Za-z_]\w*)(?:\.(\w+))?/
 
   # API plumbing the spec does not model.
-  @plumbing_fields ~w(id revisionId revision meta)
+  @plumbing_fields ~w(revisionId revision meta)
   # Names: paging info, revision and meta records, root types, sort enum, list ordering, input mirrors of Measure and Duration.
   @plumbing_types ~w(PageInfo RecordMeta Revision Query Mutation Sort IntentsOrder IMeasure IDuration)
   # Suffixes: connection, edge, response, filter, search and order types.
   @plumbing_suffix ~r/(Connection|Edge|Response|FilterParams|SearchParams|OrderBy)$/
-  @param_suffix ~r/(Create|Update)Params$/
-  # Spec classes left out of vf-graphql for now, with all their properties: no Bonfire use yet, and they can follow in a later release.
+
+  # Spec classes left out of vf-graphql for now, with all their fields and the fields that point to them: no Bonfire use yet, and they can follow in a later release.
   @deferred_classes ~w(Recipe EcologicalAgent)
 
-  @vf_ns "https://w3id.org/valueflows/ont/vf#"
-  @owl_class "http://www.w3.org/2002/07/owl#Class"
-  @property_types [
-    "http://www.w3.org/2002/07/owl#ObjectProperty",
-    "http://www.w3.org/2002/07/owl#DatatypeProperty",
-    "http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"
-  ]
-  @rdf_nil "http://www.w3.org/1999/02/22-rdf-syntax-ns#nil"
+  # Spec fields typed `[String]` only because LinkML cannot express their union ranges.
+  @union_range_fields ~w(hasInput hasOutput planIncludes)
 
-  # Spec datatype ranges and the GraphQL scalars that carry them.
-  @datatype_scalars %{
-    "string" => ~w(String ID URI),
-    "langString" => ~w(String),
-    "Literal" => ~w(String),
-    "dateTime" => ~w(DateTime),
-    "dateTimeStamp" => ~w(DateTime),
-    "date" => ~w(DateTime),
-    "numericUnion" => ~w(Decimal Float Int),
-    "decimal" => ~w(Decimal Float),
-    "double" => ~w(Float Decimal),
-    "float" => ~w(Float Decimal),
-    "integer" => ~w(Int Decimal),
-    "nonNegativeInteger" => ~w(Int Decimal),
-    "int" => ~w(Int),
-    "boolean" => ~w(Boolean),
-    "anyURI" => ~w(URI String)
-  }
+  # GraphQL scalars that carry a spec `String`.
+  @string_scalars ~w(String ID URI DateTime Decimal Float Int)
 
   describe "Bonfire SDL against vf-graphql" do
     @describetag @vf_missing
@@ -109,46 +92,30 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
     end
   end
 
-  describe "spec TTL reader" do
-    @describetag @ttl_missing
+  describe "Bonfire SDL against the spec GraphQL" do
+    @describetag @spec_missing
 
-    test "reads three real terms" do
-      spec = load_spec(@ttl_path)
+    test "types, fields and shapes match the spec, or are marked" do
+      spec = load_sdl([@spec_path], & &1)
+      bonfire = load_sdl(bonfire_files(), &Map.get(@root_aliases, &1, &1))
 
-      # a property with a union domain, a single-value cardinality and an object range
-      quantity = spec.props["resourceQuantity"]
-      assert quantity.single?
-      assert quantity.ranges |> Enum.map(&local/1) == ["Measure"]
+      result = compare_spec(:bonfire, bonfire, spec)
 
-      assert Enum.sort(quantity.domains) ==
-               Enum.sort(~w(EconomicEvent Commitment Intent RecipeFlow Claim))
-
-      assert quantity.line == line_of(@ttl_path, "vf:resourceQuantity")
-
-      # a property with an inverse and a single domain
-      has_input = spec.props["hasInput"]
-      assert has_input.inverse_of == ["inputOf"]
-      assert has_input.domains == ["Process"]
-      refute has_input.single?
-
-      # a class with a parent class
-      assert "Person" in spec.classes
-      assert spec.sub["Person"] == ["Agent"]
+      if failing?(result), do: flunk(format_spec_failures("Bonfire", result))
     end
   end
 
-  describe "vf-graphql against the ValueFlows spec" do
+  describe "vf-graphql against the spec GraphQL" do
     @describetag @vf_missing
-    @describetag @ttl_missing
+    @describetag @spec_missing
 
-    test "types, fields and shapes match the spec terms" do
-      spec = load_spec(@ttl_path)
+    test "types, fields and shapes match the spec" do
+      spec = load_sdl([@spec_path], & &1)
       vf = load_sdl(vf_files(), & &1)
 
-      result = compare_spec(spec, vf)
+      result = compare_spec(:vf, vf, spec)
 
-      if Enum.any?(result, fn {_group, items} -> items != [] end),
-        do: flunk(format_spec_failures(result))
+      if failing?(result), do: flunk(format_spec_failures("vf-graphql", result))
     end
   end
 
@@ -172,15 +139,6 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
   end
 
   defp loc(file, line), do: "#{file}:#{line}"
-
-  defp line_of(file, prefix) do
-    file
-    |> File.stream!()
-    |> Stream.with_index(1)
-    |> Enum.find_value(fn {l, i} ->
-      if Regex.match?(~r/^#{Regex.escape(prefix)}(\s|$)/, l), do: i
-    end)
-  end
 
   # ---- GraphQL SDL loading
 
@@ -365,6 +323,17 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
     Enum.find(line..total//1, line, fn l -> lines |> elem(l - 1) |> String.trim() == "}" end)
   end
 
+  # A `# TODO: Type.field` comment inside one of the type's definitions.
+  defp todo_covers?(sdl, t, tname, fname) do
+    Enum.any?(sdl.todos, fn todo ->
+      todo.type == tname and todo.field == fname and
+        Enum.any?(t.defs, fn d ->
+          d.file == todo.file and todo.line >= d.line and
+            todo.line <= block_end(sdl.lines[d.file], d.line)
+        end)
+    end)
+  end
+
   # ---- Bonfire SDL against vf-graphql
 
   defp compare_sdl(bonfire, vf) do
@@ -453,16 +422,7 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
   end
 
   defp missing_member(tname, mname, vm, bt, bonfire) do
-    covered? =
-      Enum.any?(bonfire.todos, fn t ->
-        t.type == tname and t.field == mname and
-          Enum.any?(bt.defs, fn d ->
-            d.file == t.file and t.line >= d.line and
-              t.line <= block_end(bonfire.lines[d.file], d.line)
-          end)
-      end)
-
-    if covered?,
+    if todo_covers?(bonfire, bt, tname, mname),
       do: [],
       else: [
         %{
@@ -540,261 +500,236 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
       "  #{i.key}: #{i.detail}",
       i[:bonfire] && "      bonfire:    #{i.bonfire}",
       i[:vf] && "      vf-graphql: #{i.vf}",
-      i[:ttl] && "      spec TTL:   #{i.ttl}"
+      i[:side] && "      side:       #{i.side}",
+      i[:spec] && "      spec:       #{i.spec}"
     ]
     |> Enum.filter(& &1)
     |> Enum.join("\n")
   end
 
-  # ---- Turtle spec loading
+  # ---- a side against the spec GraphQL
 
-  # Returns %{classes: MapSet of class names, props: %{name => prop}, sub: %{class => [parents]}, class_lines: %{name => line}}.
-  defp load_spec(path) do
-    {:ok, graph} = RDF.Turtle.read_file(path)
-
-    by =
-      graph
-      |> RDF.Graph.triples()
-      |> Enum.reduce(%{}, fn {s, p, o}, acc ->
-        Map.update(acc, term(s), %{local(term(p)) => [term(o)]}, fn m ->
-          Map.update(m, local(term(p)), [term(o)], &[term(o) | &1])
-        end)
-      end)
-
-    lines = subject_lines(path)
-
-    vf_subjects =
-      for {s, d} <- by, is_binary(s), String.starts_with?(s, @vf_ns), do: {s, d}
-
-    classes =
-      for {s, d} <- vf_subjects,
-          @owl_class in Map.get(d, "type", []),
-          not Map.has_key?(d, "unionOf"),
-          do: local(s)
-
-    props =
-      for {s, d} <- vf_subjects,
-          Enum.any?(Map.get(d, "type", []), &(&1 in @property_types)),
-          into: %{} do
-        name = local(s)
-
-        {name,
-         %{
-           name: name,
-           line: Map.get(lines, name),
-           domains: d |> Map.get("domain", []) |> Enum.flat_map(&expand(by, &1)) |> vf_locals(),
-           ranges: d |> Map.get("range", []) |> Enum.flat_map(&expand(by, &1)),
-           single?: 1 in Map.get(d, "maxCardinality", []),
-           inverse_of: d |> Map.get("inverseOf", []) |> vf_locals()
-         }}
-      end
-
-    sub =
-      for {s, d} <- vf_subjects, local(s) in classes, into: %{} do
-        {local(s), d |> Map.get("subClassOf", []) |> vf_locals()}
-      end
-
-    individual_classes =
-      for {s, d} <- by,
-          is_binary(s),
-          String.starts_with?(s, @vf_ns),
-          "http://www.w3.org/2002/07/owl#NamedIndividual" in Map.get(d, "type", []),
-          c <- vf_locals(Map.get(d, "type", [])),
-          uniq: true,
-          do: c
-
-    %{
-      classes: classes,
-      props: props,
-      sub: sub,
-      class_lines: lines,
-      individual_classes: individual_classes
-    }
-  end
-
-  defp term(%RDF.IRI{value: v}), do: v
-  defp term(%RDF.BlankNode{value: v}), do: {:blank, to_string(v)}
-  defp term(%RDF.Literal{} = l), do: RDF.Literal.value(l)
-
-  defp local(iri) when is_binary(iri), do: iri |> String.split(["#", "/"]) |> List.last()
-
-  defp vf_locals(iris),
-    do: for(i <- iris, is_binary(i), String.starts_with?(i, @vf_ns), do: local(i))
-
-  # A union class `owl:unionOf (a b c)` expands to its members.
-  defp expand(by, node) do
-    case by |> Map.get(node, %{}) |> Map.get("unionOf") do
-      [list | _] -> list_items(by, list)
-      _ -> [node]
-    end
-  end
-
-  defp list_items(_by, @rdf_nil), do: []
-
-  defp list_items(by, node) do
-    d = Map.fetch!(by, node)
-    [first | _] = d["first"]
-    [rest | _] = d["rest"]
-    [first | list_items(by, rest)]
-  end
-
-  # The first line of each `vf:name` subject block.
-  defp subject_lines(path) do
-    path
-    |> File.stream!()
-    |> Stream.with_index(1)
-    |> Enum.reduce(%{}, fn {l, i}, acc ->
-      case Regex.run(~r/^vf:([A-Za-z0-9_]+)(\s|$)/, l) do
-        [_, name | _] -> Map.put_new(acc, name, i)
-        nil -> acc
-      end
-    end)
-  end
-
-  # ---- vf-graphql against the spec
-
-  defp compare_spec(spec, vf) do
-    types = vf.types
-
-    gql_objects =
-      for {n, t} <- types, t.kind in [:type, :interface], not plumbing_type?(n), do: {n, t}
+  # `side_name` is :bonfire (markers allow differences) or :vf (no markers).
+  defp compare_spec(side_name, side, spec) do
+    spec_objects =
+      for {n, %{kind: :type} = t} <- Enum.sort(spec.types), n not in @deferred_classes, do: {n, t}
 
     type_a =
-      for {name, t} <- Enum.sort(types),
-          t.kind in [:type, :interface, :union, :enum, :input],
+      for {name, t} <- Enum.sort(side.types),
+          t.kind in [:type, :interface, :union, :enum],
           not plumbing_type?(name),
-          not Regex.match?(@param_suffix, name),
-          name not in spec.classes do
+          not Map.has_key?(spec.types, name),
+          not (side_name == :bonfire and Enum.any?(t.defs, & &1.marked?)) do
         %{
           key: name,
-          detail: "#{t.kind} has no spec class `vf:#{name}`",
-          vf: loc_of_type(t)
+          detail: "#{t.kind} has no spec counterpart",
+          side: loc_of_type(t)
         }
       end
 
-    {field_a, shape_c} =
-      gql_objects
-      |> Enum.sort()
-      |> Enum.filter(fn {n, _} -> n in spec.classes end)
-      |> Enum.flat_map(fn {tname, t} ->
-        closure = closure(spec, types, tname)
+    per_type =
+      for {tname, st} <- spec_objects do
+        case Map.get(side.types, tname) do
+          nil -> missing_spec_type(side_name, side, tname, st)
+          t when t.kind in [:type, :interface] -> compare_spec_type(side_name, side, spec, tname, st, t)
+          t -> %{a: [], b: [], c: [kind_item(tname, st, t)], stricter: [], union: []}
+        end
+      end
 
-        t.members
-        |> Enum.sort()
-        |> Enum.reject(fn {f, _} -> f in @plumbing_fields end)
-        |> Enum.map(fn {f, m} -> field_vs_spec(spec, types, tname, f, m, closure) end)
-      end)
-      |> Enum.reduce({[], []}, fn
-        {:a, i}, {a, c} -> {[i | a], c}
-        {:c, i}, {a, c} -> {a, c ++ i}
-        :ok, acc -> acc
-      end)
-
-    param_c = param_shapes(spec, types)
-
-    {missing_types, missing_fields} = spec_properties_missing(spec, types)
+    merge = fn group -> per_type |> Enum.flat_map(& &1[group]) |> Enum.sort_by(& &1.key) end
 
     %{
-      a: type_a ++ Enum.sort_by(field_a, & &1.key),
-      b: missing_types ++ missing_fields,
-      c: Enum.sort_by(shape_c ++ param_c, & &1.key)
+      a: type_a ++ merge.(:a),
+      b: merge.(:b),
+      c: merge.(:c),
+      stricter: merge.(:stricter),
+      union: merge.(:union)
     }
-    |> Enum.map(fn {g, items} -> {g, items} end)
+  end
+
+  defp missing_spec_type(side_name, side, tname, st) do
+    covered? = side_name == :bonfire and Enum.any?(side.todos, &(&1.type == tname and &1.field == nil))
+
+    b =
+      if covered?,
+        do: [],
+        else: [
+          %{
+            key: tname,
+            detail: "spec type is missing on the side (#{map_size(st.members)} fields)",
+            spec: "spec type #{tname}"
+          }
+        ]
+
+    %{a: [], b: b, c: [], stricter: [], union: []}
+  end
+
+  defp kind_item(tname, st, t) do
+    %{
+      key: tname,
+      detail: "spec `#{st.kind}`, side `#{t.kind}`",
+      side: loc_of_type(t),
+      spec: "spec type #{tname}"
+    }
+  end
+
+  defp compare_spec_type(side_name, side, spec, tname, st, t) do
+    members = all_members(side.types, t)
+    type_marked? = side_name == :bonfire and Enum.any?(t.defs, & &1.marked?)
+
+    a =
+      for {fname, m} <- Enum.sort(t.members),
+          fname not in @plumbing_fields,
+          not Map.has_key?(st.members, fname),
+          not type_marked?,
+          not (side_name == :bonfire and m.marked?) do
+        %{
+          key: "#{tname}.#{fname}",
+          detail: "no spec field, side `#{m.sig.type}`",
+          side: loc(m.file, m.line),
+          spec: "spec type #{tname}"
+        }
+      end
+
+    b =
+      for {fname, sm} <- Enum.sort(st.members),
+          fname not in @union_range_fields,
+          not deferred_field?(sm),
+          not Map.has_key?(members, fname),
+          not (side_name == :bonfire and todo_covers?(side, t, tname, fname)) do
+        %{
+          key: "#{tname}.#{fname}",
+          detail: "spec field `#{sm.sig.type}` is missing on the side",
+          side: loc_of_type(t),
+          spec: "spec type #{tname}"
+        }
+      end
+
+    shared =
+      for {fname, sm} <- Enum.sort(st.members),
+          fname not in @union_range_fields,
+          not deferred_field?(sm),
+          m = Map.get(members, fname),
+          m != nil,
+          do: {fname, sm, m}
+
+    c =
+      for {fname, sm, m} <- shared,
+          diff <- shape_diffs(side.types, spec.types, sm.sig.type, m.sig.type) do
+        %{
+          key: "#{tname}.#{fname}",
+          detail: diff,
+          side: loc(m.file, m.line),
+          spec: "spec type #{tname}"
+        }
+      end
+
+    stricter =
+      for {fname, sm, m} <- shared,
+          String.ends_with?(m.sig.type, "!") and not String.ends_with?(sm.sig.type, "!") do
+        %{
+          key: "#{tname}.#{fname}",
+          detail: "side `#{m.sig.type}`, spec `#{sm.sig.type}`",
+          side: loc(m.file, m.line),
+          spec: "spec type #{tname}"
+        }
+      end
+
+    union =
+      for {fname, sm} <- Enum.sort(st.members), fname in @union_range_fields do
+        case Map.get(members, fname) do
+          nil ->
+            %{
+              key: "#{tname}.#{fname}",
+              detail: "spec `#{sm.sig.type}`, missing on the side",
+              side: loc_of_type(t),
+              spec: "spec type #{tname}"
+            }
+
+          m ->
+            %{
+              key: "#{tname}.#{fname}",
+              detail: "spec `#{sm.sig.type}`, side `#{m.sig.type}`",
+              side: loc(m.file, m.line),
+              spec: "spec type #{tname}"
+            }
+        end
+      end
+
+    %{a: a, b: b, c: c, stricter: stricter, union: union}
+  end
+
+  defp deferred_field?(spec_member), do: shape(spec_member.sig.type).base in @deferred_classes
+
+  # The type's own members plus those of the interfaces it implements.
+  defp all_members(types, t) do
+    Enum.reduce(t.interfaces, t.members, fn i, acc ->
+      case Map.get(types, i) do
+        nil -> acc
+        it -> Map.merge(it.members, acc)
+      end
+    end)
   end
 
   defp plumbing_type?(name),
     do: name in @plumbing_types or Regex.match?(@plumbing_suffix, name)
 
-  # The class itself, its spec ancestors, the GraphQL interfaces it implements and their ancestors.
-  defp closure(spec, types, tname) do
-    interfaces = types |> Map.get(tname, %{interfaces: []}) |> Map.get(:interfaces)
-
-    [tname | interfaces]
-    |> Enum.flat_map(&[&1 | ancestors(spec, &1)])
-    |> Enum.uniq()
-  end
-
-  defp ancestors(spec, class, seen \\ []) do
-    Enum.reduce(Map.get(spec.sub, class, []), seen, fn p, acc ->
-      if p in acc, do: acc, else: ancestors(spec, p, acc ++ [p])
-    end)
-  end
-
-  defp field_vs_spec(spec, types, tname, fname, m, closure) do
-    case Map.get(spec.props, fname) do
-      nil ->
-        {:a,
-         %{
-           key: "#{tname}.#{fname}",
-           detail: "no spec property `vf:#{fname}`",
-           vf: loc(m.file, m.line)
-         }}
-
-      prop ->
-        if Enum.any?(prop.domains, &(&1 in closure)) do
-          case shape_diffs(spec, types, prop, m) do
-            [] ->
-              :ok
-
-            diffs ->
-              {:c,
-               Enum.map(
-                 diffs,
-                 &%{
-                   key: "#{tname}.#{fname}",
-                   detail: &1,
-                   vf: loc(m.file, m.line),
-                   ttl: ttl_loc(prop)
-                 }
-               )}
-          end
-        else
-          {:a,
-           %{
-             key: "#{tname}.#{fname}",
-             detail:
-               "spec property `vf:#{fname}` has domain #{Enum.join(prop.domains, ", ")}, not `#{tname}`",
-             vf: loc(m.file, m.line),
-             ttl: ttl_loc(prop)
-           }}
-        end
-    end
-  end
-
-  defp shape_diffs(spec, types, prop, m) do
-    type = m.sig.type
+  defp shape(type) do
     [base] = Regex.run(~r/[A-Za-z_]\w*/, type)
-    list? = String.contains?(type, "[") or String.ends_with?(base, "Connection")
+    connection? = String.ends_with?(base, "Connection")
 
-    range_diff =
-      if prop.ranges == [] or range_ok?(spec, types, base, prop.ranges),
-        do: [],
-        else: ["range: spec #{Enum.map_join(prop.ranges, " | ", &local/1)}, vf-graphql `#{type}`"]
-
-    card_diff =
-      cond do
-        # without a maximum cardinality of 1 the spec accepts a single value or a list
-        prop.single? and list? -> ["spec is single valued, vf-graphql is a list `#{type}`"]
-        true -> []
-      end
-
-    range_diff ++ card_diff
+    %{
+      base: if(connection?, do: String.replace_suffix(base, "Connection", ""), else: base),
+      list?: connection? or String.starts_with?(type, "["),
+      non_null?: String.ends_with?(type, "!")
+    }
   end
 
-  defp range_ok?(spec, types, base, ranges) do
-    Enum.any?(ranges, fn iri ->
-      r = local(iri)
+  defp shape_diffs(side_types, spec_types, spec_type, side_type) do
+    sp = shape(spec_type)
+    sd = shape(side_type)
 
-      # a class whose values are named individuals in the spec is carried as a string or an enum
-      named_values? =
-        r in spec.individual_classes and
-          (base == "String" or match?(%{kind: :enum}, Map.get(types, base)))
+    [
+      if(sp.list? != sd.list?,
+        do: "spec #{if sp.list?, do: "list", else: "single"} `#{spec_type}`, side #{if sd.list?, do: "list", else: "single"} `#{side_type}`"
+      ),
+      if(not base_ok?(side_types, spec_types, sp.base, sd.base),
+        do: "type: spec `#{spec_type}`, side `#{side_type}`"
+      ),
+      if(sp.non_null? and not sd.non_null?,
+        do: "spec requires `!`: spec `#{spec_type}`, side `#{side_type}`"
+      )
+    ]
+    |> Enum.reject(&is_nil/1)
+  end
 
-      base == r or named_values? or base in Map.get(@datatype_scalars, r, []) or
-        Enum.any?(graphql_members(types, base), fn g ->
-          g == r or r in ancestors(spec, g) or g in ancestors(spec, r)
-        end)
-    end)
+  defp base_ok?(side_types, spec_types, spec_base, side_base) do
+    cond do
+      spec_base == side_base ->
+        true
+
+      # the spec's own catch-all scalar
+      spec_base == "Any" ->
+        true
+
+      match?(%{kind: :enum}, Map.get(spec_types, spec_base)) ->
+        side_base == "String"
+
+      spec_base == "String" ->
+        side_base in @string_scalars or match?(%{kind: :enum}, Map.get(side_types, side_base))
+
+      spec_base in ~w(Integer Int) ->
+        side_base in ~w(Int Decimal)
+
+      spec_base == "Float" ->
+        side_base in ~w(Float Decimal)
+
+      spec_base == "Agent" and side_base in ~w(Person Organization Agent) ->
+        true
+
+      true ->
+        spec_base in graphql_members(side_types, side_base)
+    end
   end
 
   # The type itself, the members of a union, the object types implementing an interface.
@@ -806,92 +741,25 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
     end
   end
 
-  # Create and update params that name a spec property of their class: only single versus list is checked.
-  defp param_shapes(spec, types) do
-    for {pname, t} <- Enum.sort(types),
-        t.kind == :input,
-        [_, base] <- [Regex.run(~r/^(.*)(?:Create|Update)Params$/, pname)],
-        base in spec.classes,
-        {fname, m} <- Enum.sort(t.members),
-        fname not in @plumbing_fields,
-        prop = Map.get(spec.props, fname),
-        prop != nil,
-        Enum.any?(prop.domains, &(&1 in closure(spec, types, base))),
-        prop.single? and String.contains?(m.sig.type, "[") do
-      %{
-        key: "#{pname}.#{fname}",
-        detail: "spec is single valued, param is a list `#{m.sig.type}`",
-        vf: loc(m.file, m.line),
-        ttl: ttl_loc(prop)
-      }
-    end
-  end
+  defp failing?(result), do: Enum.any?([:a, :b, :c], &(result[&1] != []))
 
-  # Spec properties absent from the vf-graphql type of their domain, and domain classes that have no type at all.
-  defp spec_properties_missing(spec, types) do
-    by_domain =
-      for {_, prop} <- Enum.sort(spec.props), d <- prop.domains, reduce: %{} do
-        acc -> Map.update(acc, d, [prop], &(&1 ++ [prop]))
-      end
-
-    by_domain
-    |> Enum.sort()
-    |> Enum.reject(fn {d, _props} -> d in @deferred_classes end)
-    |> Enum.reduce({[], []}, fn {d, props}, {mt, mf} ->
-      case Map.get(types, d) do
-        %{kind: kind} = t when kind in [:type, :interface] ->
-          present = t.members |> Map.keys() |> MapSet.new()
-
-          present =
-            Enum.reduce(t.interfaces, present, fn i, acc ->
-              case Map.get(types, i) do
-                nil -> acc
-                it -> MapSet.union(acc, MapSet.new(Map.keys(it.members)))
-              end
-            end)
-
-          missing =
-            for p <- props, p.name not in present and p.name not in @plumbing_fields do
-              %{
-                key: "#{d}.#{p.name}",
-                detail: "spec property `vf:#{p.name}` is missing from the vf-graphql type",
-                vf: loc_of_type(t),
-                ttl: ttl_loc(p)
-              }
-            end
-
-          {mt, mf ++ missing}
-
-        _ ->
-          item = %{
-            key: d,
-            detail:
-              "no vf-graphql type for the domain class (spec properties: #{Enum.map_join(props, ", ", & &1.name)})",
-            ttl: loc(@ttl_path, Map.get(spec.class_lines, d))
-          }
-
-          {mt ++ [item], mf}
-      end
-    end)
-  end
-
-  defp ttl_loc(prop), do: loc(@ttl_path, prop.line)
-
-  defp format_spec_failures(result) do
+  defp format_spec_failures(side_label, result) do
     titles = [
-      a: "(A) in vf-graphql, no spec term",
-      b: "(B) spec property missing from the vf-graphql type of its domain",
-      c: "(C) shape differs: range type, or single versus list"
+      a: "(A) in #{side_label}, no spec counterpart",
+      b: "(B) spec field or type missing in #{side_label}",
+      c: "(C) shape differs: type, single versus list, or spec `!` missing",
+      stricter: "Stricter than the spec: `!` in #{side_label}, none in the spec (does not fail)",
+      union: "Union ranges, see the plan (does not fail)"
     ]
 
-    total = result |> Enum.map(fn {_, i} -> length(i) end) |> Enum.sum()
+    total = Enum.sum(for g <- [:a, :b, :c], do: length(result[g]))
 
     body =
       Enum.map_join(titles, "\n\n", fn {group, title} ->
-        items = result |> Keyword.get(group, [])
+        items = Map.fetch!(result, group)
         "#{title} (#{length(items)})\n" <> Enum.map_join(items, "\n", &format_item/1)
       end)
 
-    "vf-graphql and the ValueFlows spec differ (#{total}):\n\n" <> body
+    "#{side_label} and the spec GraphQL differ (#{total}):\n\n" <> body
   end
 end
