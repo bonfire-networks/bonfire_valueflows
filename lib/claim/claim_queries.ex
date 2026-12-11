@@ -111,6 +111,20 @@ defmodule ValueFlows.Claim.Queries do
     where(q, [claim: c], c.action_id == ^id)
   end
 
+  def filter(q, :triggered) do
+    where(q, [claim: c], not is_nil(c.triggered_by_id))
+  end
+
+  ## order and limit
+
+  def filter(q, {:order, :newest}) do
+    order_by(q, [claim: c], desc: c.id)
+  end
+
+  def filter(q, {:limit, limit}) when is_integer(limit) do
+    limit(q, ^limit)
+  end
+
   ## preloading
 
   def filter(q, {:preload, :all}) do

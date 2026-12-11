@@ -9,23 +9,13 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
     alias Bonfire.API.GraphQL
 
     alias Bonfire.API.GraphQL.ResolveField
-    # ResolvePage,
     alias Bonfire.API.GraphQL.ResolvePages
-    # alias Bonfire.API.GraphQL.ResolveRootPage
     alias Bonfire.API.GraphQL.FetchPage
 
-    # FetchPages,
-    # CommonResolver
     alias ValueFlows.EconomicResource
     alias ValueFlows.EconomicResource.EconomicResources
     alias ValueFlows.EconomicResource.Queries
 
-    # alias ValueFlows.Knowledge.Action.Actions
-    # alias Bonfire.API.GraphQL.CommonResolver
-
-    # SDL schema import
-    # use Absinthe.Schema.Notation
-    # import_sdl path: "lib/value_flows/graphql/schemas/planning.gql"
     ## resolvers
 
     def simulate(%{id: _id}, _) do

@@ -658,12 +658,19 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
     with event = %{preload_all(event) | creator: creator},
          {:ok, event} <- maybe_apply_to_resources(event, creator),
          {:ok, event} <- ValueFlows.Util.try_tag_thing(creator, event, attrs),
+         event = with_classified_as(event),
          {:ok, _activity} <-
            ValueFlows.Util.publish(creator, event.action_id, event, attrs: attrs) do
       indexing_object_format(event) |> ValueFlows.Util.index_for_search(creator)
       {:ok, event}
     end
   end
+
+  # `resource_classified_as` is not stored: it is read from the tags just set
+  defp with_classified_as(%{tags: [_ | _]} = event),
+    do: %{event | resource_classified_as: ValueFlows.Util.classification_urls(event)}
+
+  defp with_classified_as(event), do: event
 
   # an event by a remote actor is stored and shown, but does not move the quantities or holders of resources here: only the instance of the actor can say what its balances are
   defp maybe_apply_to_resources(event, creator) do
@@ -761,7 +768,8 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
       with {:ok, event} <-
              repo().update(EconomicEvent.update_changeset(event, attrs)),
            {:ok, event} <- maybe_transfer_resource(event, user),
-           {:ok, event} <- ValueFlows.Util.try_tag_thing(user, event, attrs),
+           {:ok, event} <- ValueFlows.Util.try_tag_thing(user, event, attrs, replace: true),
+           event = with_classified_as(event),
            {:ok, _} <- ValueFlows.Util.publish(event, :update) do
         {:ok, event}
       end

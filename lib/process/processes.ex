@@ -153,7 +153,8 @@ defmodule ValueFlows.Process.Processes do
     repo().transact_with(fn ->
       attrs = prepare_attrs(inputs)
 
-      with {:ok, process} <-
+      with :ok <- ValueFlows.Plans.validate_links(creator, inputs, [:planned_within]),
+           {:ok, process} <-
              repo().insert(Process.create_changeset(creator, attrs)),
            process <- preload_all(process),
            {:ok, process} <-
@@ -174,11 +175,19 @@ defmodule ValueFlows.Process.Processes do
     if opts[:skip_boundary_check] == true or
          (not is_nil(opts[:current_user]) and
             ValueFlows.Util.can?(opts[:current_user], :edit, process) == :ok) do
-      with {:ok, attrs} <- ValueFlows.Util.apply_upload(attrs, opts),
+      with :ok <- validate_plan_link(attrs, opts),
+           {:ok, attrs} <- ValueFlows.Util.apply_upload(attrs, opts),
            do: do_update(process, attrs, opts)
     else
       {:error, :not_permitted}
     end
+  end
+
+  # an explicit skip of the boundary check skips the plan's too
+  defp validate_plan_link(attrs, opts) do
+    if opts[:skip_boundary_check] == true,
+      do: :ok,
+      else: ValueFlows.Plans.validate_links(opts[:current_user], attrs, [:planned_within])
   end
 
   defp do_update(process, attrs, opts) do
@@ -193,7 +202,7 @@ defmodule ValueFlows.Process.Processes do
                opts[:current_user],
                process,
                attrs,
-               Keyword.take(opts, [:skip_boundary_check])
+               Keyword.take(opts, [:skip_boundary_check]) ++ [replace: true]
              ),
            {:ok, _} <- ValueFlows.Util.publish(process, :update) do
         {:ok, process}
@@ -250,6 +259,7 @@ defmodule ValueFlows.Process.Processes do
   def prepare_attrs(attrs) do
     attrs
     |> Enums.maybe_put(:based_on_id, Enums.attr_get_id(attrs, :based_on))
+    |> Enums.maybe_put(:planned_within_id, Enums.attr_get_id(attrs, :planned_within))
     |> Enums.maybe_put(
       :context_id,
       attrs |> Map.get(:in_scope_of) |> maybe(&List.first/1)

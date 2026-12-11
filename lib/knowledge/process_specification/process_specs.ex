@@ -151,7 +151,7 @@ defmodule ValueFlows.Knowledge.ProcessSpecification.ProcessSpecifications do
                opts[:current_user],
                process_spec,
                attrs,
-               Keyword.take(opts, [:skip_boundary_check])
+               Keyword.take(opts, [:skip_boundary_check]) ++ [replace: true]
              ),
            {:ok, _} <- ValueFlows.Util.publish(process_spec, :update) do
         {:ok, process_spec}
@@ -170,14 +170,14 @@ defmodule ValueFlows.Knowledge.ProcessSpecification.ProcessSpecifications do
   end
 
   def indexing_object_format(obj) do
-    # image = ValueFlows.Util.image_url(obj)
+    image = ValueFlows.Util.image_url(obj)
 
     %{
       "index_type" => "ValueFlows.ProcessSpecification",
       "id" => obj.id,
       # "url" => obj.character.canonical_url,
       # "icon" => icon,
-      # "image" => image,
+      "image" => image,
       "name" => obj.name,
       "summary" => Map.get(obj, :note),
       "published_at" => obj.published_at,

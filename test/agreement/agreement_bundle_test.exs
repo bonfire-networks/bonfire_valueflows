@@ -1,5 +1,5 @@
 defmodule ValueFlows.AgreementBundleTest do
-  # an agreement bundle groups agreements, each in at most one bundle; its boundaries decide who reads it, and it has no API of its own to create it: `Agreement.bundledIn` and `AgreementBundle.bundles` are the edges
+  # an agreement bundle groups agreements, each in at most one bundle; its boundaries decide who reads it; `Agreement.bundledIn` and `AgreementBundle.bundles` are the edges, and `agreementBundle`, `createAgreementBundle` and `updateAgreementBundle` the query and mutations
   use Bonfire.ValueFlows.DataCase, async: true
 
   @moduletag :backend
@@ -121,5 +121,161 @@ defmodule ValueFlows.AgreementBundleTest do
 
     # the agreement is public, the bundle private
     assert %{"agreement" => %{"id" => _, "bundledIn" => nil}} = run(other, first.id)
+  end
+
+  describe "update" do
+    test "changes the name and note, and replaces the agreements: the dropped one is unbundled, the new one bundled" do
+      user = fake_agent!()
+      old = create_agreement(user)
+      kept = create_agreement(user)
+      new = create_agreement(user)
+      bundle = create_bundle(user, %{bundles: [old.id, kept.id]})
+
+      assert {:ok, updated} =
+               AgreementBundles.update(
+                 bundle,
+                 %{name: "Renamed", note: "Changed", bundles: [kept.id, new.id]},
+                 current_user: user
+               )
+
+      assert updated.name == "Renamed"
+      assert updated.note == "Changed"
+      assert ids(AgreementBundles.bundles(bundle)) == ids([kept, new])
+      assert {:ok, %{bundled_in_id: nil}} = Agreements.one(id: old.id, user: user)
+    end
+
+    test "without bundles leaves the agreements as they are" do
+      user = fake_agent!()
+      agreement = create_agreement(user)
+      bundle = create_bundle(user, %{bundles: [agreement.id]})
+
+      assert {:ok, %{name: "Only the name"}} =
+               AgreementBundles.update(bundle, %{name: "Only the name"}, current_user: user)
+
+      assert ids(AgreementBundles.bundles(bundle)) == [agreement.id]
+    end
+
+    test "refuses an agreement that is in another bundle, and changes nothing" do
+      user = fake_agent!()
+      mine = create_agreement(user)
+      taken = create_agreement(user)
+      bundle = create_bundle(user, %{bundles: [mine.id]})
+      _other = create_bundle(user, %{bundles: [taken.id]})
+
+      assert {:error, :already_bundled} =
+               AgreementBundles.update(bundle, %{name: "Nope", bundles: [taken.id]},
+                 current_user: user
+               )
+
+      assert ids(AgreementBundles.bundles(bundle)) == [mine.id]
+      assert {:ok, %{name: "Order"}} = AgreementBundles.one(id: bundle.id, user: user)
+    end
+
+    test "is refused for a user who may not edit the bundle" do
+      creator = fake_agent!()
+      other = fake_agent!()
+      bundle = create_bundle(creator, %{to_boundaries: "public"})
+
+      assert {:error, :not_permitted} =
+               AgreementBundles.update(bundle, %{name: "Hijacked"}, current_user: other)
+
+      assert {:ok, %{name: "Order"}} = AgreementBundles.one(id: bundle.id, user: creator)
+    end
+  end
+
+  describe "GraphQL" do
+    @create """
+    mutation ($agreementBundle: AgreementBundleCreateParams!) {
+      createAgreementBundle(agreementBundle: $agreementBundle) {
+        agreementBundle { id name note bundles { id } }
+      }
+    }
+    """
+
+    @read """
+    query ($id: ID) {
+      agreementBundle(id: $id) { id name note created bundles { id bundledIn { id } } }
+    }
+    """
+
+    @update """
+    mutation ($agreementBundle: AgreementBundleUpdateParams!) {
+      updateAgreementBundle(agreementBundle: $agreementBundle) {
+        agreementBundle { id name note bundles { id } }
+      }
+    }
+    """
+
+    test "createAgreementBundle takes a name, a note and two agreements, and agreementBundle reads them back" do
+      user = fake_agent!()
+      first = create_agreement(user)
+      second = create_agreement(user)
+      conn = user_conn(user)
+
+      assert %{"data" => %{"createAgreementBundle" => %{"agreementBundle" => created}}} =
+               gql_post_200(conn, %{
+                 query: @create,
+                 variables: %{
+                   agreementBundle: %{
+                     name: "Order 1",
+                     note: "Two lines",
+                     bundles: [first.id, second.id]
+                   }
+                 }
+               })
+
+      assert %{"name" => "Order 1", "note" => "Two lines"} = created
+      assert Enum.sort(Enum.map(created["bundles"], & &1["id"])) == ids([first, second])
+
+      assert %{"data" => %{"agreementBundle" => read}} =
+               gql_post_200(conn, %{query: @read, variables: %{id: created["id"]}})
+
+      assert read["id"] == created["id"]
+      assert {:ok, _, _} = DateTime.from_iso8601(read["created"])
+      assert Enum.all?(read["bundles"], &(&1["bundledIn"]["id"] == created["id"]))
+    end
+
+    test "a bundle created with the private preset is not readable by another user" do
+      user = fake_agent!()
+      other = fake_agent!()
+      bundle = create_bundle(user, %{})
+
+      assert %{"data" => %{"agreementBundle" => %{"id" => id}}} =
+               gql_post_200(user_conn(user), %{query: @read, variables: %{id: bundle.id}})
+
+      assert id == bundle.id
+
+      assert %{"data" => %{"agreementBundle" => nil}} =
+               gql_post_200(user_conn(other), %{query: @read, variables: %{id: bundle.id}})
+    end
+
+    test "updateAgreementBundle changes the name and replaces the agreements, and refuses one in another bundle" do
+      user = fake_agent!()
+      old = create_agreement(user)
+      new = create_agreement(user)
+      taken = create_agreement(user)
+      bundle = create_bundle(user, %{bundles: [old.id]})
+      _other = create_bundle(user, %{bundles: [taken.id]})
+      conn = user_conn(user)
+
+      assert %{"data" => %{"updateAgreementBundle" => %{"agreementBundle" => updated}}} =
+               gql_post_200(conn, %{
+                 query: @update,
+                 variables: %{
+                   agreementBundle: %{id: bundle.id, name: "Renamed", bundles: [new.id]}
+                 }
+               })
+
+      assert updated["name"] == "Renamed"
+      assert Enum.map(updated["bundles"], & &1["id"]) == [new.id]
+
+      assert %{"errors" => [_ | _]} =
+               gql_post_200(conn, %{
+                 query: @update,
+                 variables: %{agreementBundle: %{id: bundle.id, bundles: [taken.id]}}
+               })
+
+      assert ids(AgreementBundles.bundles(bundle)) == [new.id]
+    end
   end
 end

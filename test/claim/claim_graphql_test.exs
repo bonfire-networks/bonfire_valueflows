@@ -2,7 +2,7 @@
 defmodule ValueFlows.Claim.GraphQLTest do
   use Bonfire.ValueFlows.DataCase, async: true
 
-  # import Bonfire.Common.Simulation
+  import Bonfire.Common.Simulation, only: [some: 2]
 
   import ValueFlows.Simulate
   import ValueFlows.Test.Faking
@@ -44,6 +44,15 @@ defmodule ValueFlows.Claim.GraphQLTest do
                )
 
       assert_claim(queried)
+    end
+  end
+
+  describe "claims connection" do
+    test "pages through the user's claims, and counts them" do
+      user = fake_agent!()
+      claims = some(5, fn -> fake_claim!(user) end)
+
+      assert_connection_paging(user_conn(user), "claims", Enum.map(claims, & &1.id))
     end
   end
 

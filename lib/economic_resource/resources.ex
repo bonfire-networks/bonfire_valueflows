@@ -166,6 +166,7 @@ defmodule ValueFlows.EconomicResource.EconomicResources do
 
       with {:ok, resource} <-
              repo().insert(EconomicResource.create_changeset(creator, attrs)),
+           {:ok, _} <- ValueFlows.Util.put_image_list(creator, resource, attrs),
            resource <- preload_all(%{resource | creator: creator}),
            {:ok, resource} <-
              ValueFlows.Util.try_tag_thing(creator, resource, attrs) do
@@ -198,12 +199,13 @@ defmodule ValueFlows.EconomicResource.EconomicResources do
 
       with {:ok, resource} <-
              repo().update(EconomicResource.update_changeset(resource, attrs)),
+           {:ok, _} <- ValueFlows.Util.put_image_list(opts[:current_user], resource, attrs),
            {:ok, resource} <-
              ValueFlows.Util.try_tag_thing(
                opts[:current_user],
                resource,
                attrs,
-               Keyword.take(opts, [:skip_boundary_check])
+               Keyword.take(opts, [:skip_boundary_check]) ++ [replace: true]
              ) do
         #  {:ok, _} <- ValueFlows.Util.publish(resource, :update) # Do not publish resource update since that's done via Economic Events
         {:ok, preload_all(resource)}

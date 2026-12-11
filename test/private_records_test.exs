@@ -145,8 +145,8 @@ defmodule ValueFlows.PrivateRecordsTest do
       assert {:ok, _} = ValueFlows.Proposal.Proposals.one(id: proposal.id, user: other)
     end
 
-    # checked on the preset the creator's setting picks, not on who can read the result: `:local` and `:public` read the same for a local reader, and a non-public proposal cannot be created in a test yet (the feed fan-out classifies its author as local or remote from an object that has no `:peered` loaded)
-    test "a proposal created with no to_boundaries gets the preset from its creator's default preset setting" do
+    # checked on the preset picked, not on who can read the result: `:local` and `:public` read the same for a local reader, and a non-public proposal cannot be created in a test yet (the feed fan-out classifies its author as local or remote from an object that has no `:peered` loaded)
+    test "a proposal created with no to_boundaries ignores its creator's general default preset but follows their per-type setting" do
       creator = fake_agent!()
       proposal = fake_proposal!(creator)
 
@@ -157,6 +157,21 @@ defmodule ValueFlows.PrivateRecordsTest do
 
       {:ok, _} =
         Bonfire.Common.Settings.put([:bonfire_boundaries, :default_boundary_preset], :local,
+          current_user: creator,
+          scope: :user
+        )
+
+      creator = repo().maybe_preload(creator, :settings, force: true)
+
+      assert "public" ==
+               ValueFlows.Util.prepare_opts_and_maybe_set_boundaries(creator, proposal,
+                 editing: true
+               )[:boundary]
+
+      {:ok, _} =
+        Bonfire.Common.Settings.put(
+          [ValueFlows.Proposal, :default_boundary_preset],
+          "local",
           current_user: creator,
           scope: :user
         )

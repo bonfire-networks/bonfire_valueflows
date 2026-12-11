@@ -20,6 +20,8 @@ defmodule ValueFlows.Knowledge.ProcessSpecification do
 
     belongs_to(:context, Needle.Pointer)
 
+    belongs_to(:image, Bonfire.Files.Media)
+
     belongs_to(:creator, ValueFlows.Util.user_schema())
 
     field(:is_public, :boolean, virtual: true)
@@ -32,7 +34,7 @@ defmodule ValueFlows.Knowledge.ProcessSpecification do
   end
 
   @required ~w(name is_public)a
-  @cast @required ++ ~w(note classified_as is_disabled context_id)a
+  @cast @required ++ ~w(note classified_as is_disabled context_id image_id)a
 
   def create_changeset(
         %{} = creator,

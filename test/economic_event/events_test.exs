@@ -201,20 +201,6 @@ defmodule ValueFlows.EconomicEvent.EconomicEventsTest do
       assert event.resource_conforms_to.id == attrs.resource_conforms_to
     end
 
-    @tag :skip
-    test "can create an economic event with URI in resource_classified_as" do
-      user = fake_agent!()
-
-      attrs = %{
-        resource_classified_as: some(1..5, &url/0)
-      }
-
-      assert {:ok, %{economic_event: event}} = EconomicEvents.create(user, economic_event(attrs))
-
-      assert_economic_event(event)
-      assert event.resource_classified_as == attrs.resource_classified_as
-    end
-
     test "can create an economic event with resource_quantity and effort_quantity" do
       user = fake_agent!()
 

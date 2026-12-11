@@ -35,6 +35,9 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
         processes: [
           resolve: &ValueFlows.Process.GraphQL.creator_processes/3
         ],
+        plans: [
+          resolve: &ValueFlows.Plan.GraphQL.agent_plans/3
+        ],
         economic_events: [
           resolve: &ValueFlows.EconomicEvent.GraphQL.agent_events/3
         ],
@@ -134,6 +137,9 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           canonical_url: [
             resolve: &CommonResolver.canonical_url_edge/3
           ],
+          planned_within: [
+            resolve: &ValueFlows.Plan.GraphQL.planned_within_edge/3
+          ],
           provider: [
             resolve: &fetch_provider_edge/3
           ],
@@ -151,6 +157,9 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           ],
           image: [
             resolve: &image_content_url/3
+          ],
+          image_list: [
+            resolve: &image_list_urls/3
           ],
           resource_classified_as: [
             resolve: &fetch_classifications_edge/3
@@ -220,7 +229,98 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
             resolve: &ValueFlows.AgreementBundle.GraphQL.bundles_edge/3
           ]
         },
+        plan: %{
+          created: [
+            resolve: &ValueFlows.Util.GraphQL.fetch_created/3
+          ],
+          in_scope_of: [
+            resolve: &scope_edge/3
+          ],
+          processes: [
+            resolve: &ValueFlows.Plan.GraphQL.processes_edge/3
+          ],
+          non_process_commitments: [
+            resolve: &ValueFlows.Plan.GraphQL.non_process_commitments_edge/3
+          ],
+          intents: [
+            resolve: &ValueFlows.Plan.GraphQL.intents_edge/3
+          ],
+          independent_demands: [
+            resolve: &ValueFlows.Plan.GraphQL.independent_demands_edge/3
+          ]
+        },
+        recipe: %{
+          primary_output: [
+            resolve: &ValueFlows.Recipe.GraphQL.primary_output_edge/3
+          ],
+          recipe_includes: [
+            resolve: &ValueFlows.Recipe.GraphQL.recipe_includes_edge/3
+          ]
+        },
+        recipe_process: %{
+          has_duration: [
+            resolve: &ValueFlows.Recipe.GraphQL.has_duration_edge/3
+          ],
+          process_conforms_to: [
+            resolve: &ValueFlows.Recipe.GraphQL.process_conforms_to_edge/3
+          ],
+          process_classified_as: [
+            resolve: &fetch_classifications_edge/3
+          ],
+          image: [
+            resolve: &image_content_url/3
+          ],
+          has_recipe_input: [
+            resolve: &ValueFlows.Recipe.GraphQL.has_recipe_input_edge/3
+          ],
+          has_recipe_output: [
+            resolve: &ValueFlows.Recipe.GraphQL.has_recipe_output_edge/3
+          ]
+        },
+        recipe_flow: %{
+          action: [
+            resolve: &ValueFlows.Knowledge.Action.GraphQL.action_edge/3
+          ],
+          resource_quantity: [
+            resolve: &resource_quantity_edge/3
+          ],
+          effort_quantity: [
+            resolve: &effort_quantity_edge/3
+          ],
+          resource_conforms_to: [
+            resolve: &fetch_resource_conforms_to_edge/3
+          ],
+          stage: [
+            resolve: &fetch_stage_edge/3
+          ],
+          recipe_input_of: [
+            resolve: &ValueFlows.Recipe.GraphQL.recipe_input_of_edge/3
+          ],
+          recipe_output_of: [
+            resolve: &ValueFlows.Recipe.GraphQL.recipe_output_of_edge/3
+          ],
+          recipe_clause_of: [
+            resolve: &ValueFlows.Recipe.GraphQL.recipe_clause_of_edge/3
+          ],
+          recipe_reciprocal_clause_of: [
+            resolve: &ValueFlows.Recipe.GraphQL.recipe_reciprocal_clause_of_edge/3
+          ]
+        },
+        recipe_exchange: %{
+          recipe_stipulates: [
+            resolve: &ValueFlows.Recipe.GraphQL.recipe_stipulates_edge/3
+          ],
+          recipe_stipulates_reciprocal: [
+            resolve: &ValueFlows.Recipe.GraphQL.recipe_stipulates_reciprocal_edge/3
+          ]
+        },
         commitment: %{
+          planned_within: [
+            resolve: &ValueFlows.Plan.GraphQL.planned_within_edge/3
+          ],
+          independent_demand_of: [
+            resolve: &ValueFlows.Plan.GraphQL.independent_demand_of_edge/3
+          ],
           action: [
             resolve: &ValueFlows.Knowledge.Action.GraphQL.action_edge/3
           ],
@@ -417,6 +517,9 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           image: [
             resolve: &image_content_url/3
           ],
+          image_list: [
+            resolve: &image_list_urls/3
+          ],
           available_quantity: [
             resolve: &available_quantity_edge/3
           ],
@@ -457,6 +560,9 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
         process: %{
           canonical_url: [
             resolve: &CommonResolver.canonical_url_edge/3
+          ],
+          planned_within: [
+            resolve: &ValueFlows.Plan.GraphQL.planned_within_edge/3
           ],
           in_scope_of: [
             resolve: &scope_edge/3
@@ -527,6 +633,9 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           image: [
             resolve: &image_content_url/3
           ],
+          image_list: [
+            resolve: &image_list_urls/3
+          ],
           tags: [
             resolve: &tags_edges/3
           ]
@@ -535,6 +644,9 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           # ]
         },
         process_specification: %{
+          image: [
+            resolve: &image_content_url/3
+          ],
           resources_currently_at_stage: [
             resolve: &ValueFlows.EconomicResource.GraphQL.resources_at_stage_edge/3
           ],
@@ -602,7 +714,7 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
             resolve: &ValueFlows.Claim.GraphQL.claim/2
           ],
           claims: [
-            resolve: &ValueFlows.Claim.GraphQL.claims/2
+            resolve: &ValueFlows.Claim.GraphQL.claims_connection/2
           ],
 
           # Value Calculation
@@ -734,12 +846,49 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
             resolve: &ValueFlows.Agreement.GraphQL.agreements_connection/2
           ],
 
+          # Plan
+          plan: [
+            resolve: &ValueFlows.Plan.GraphQL.plan/2
+          ],
+          plans: [
+            resolve: &ValueFlows.Plan.GraphQL.plans_connection/2
+          ],
+
+          # Recipe
+          recipe: [
+            resolve: &ValueFlows.Recipe.GraphQL.recipe/2
+          ],
+          recipes: [
+            resolve: &ValueFlows.Recipe.GraphQL.recipes_connection/2
+          ],
+          recipe_process: [
+            resolve: &ValueFlows.Recipe.GraphQL.recipe_process/2
+          ],
+          recipe_processes: [
+            resolve: &ValueFlows.Recipe.GraphQL.recipe_processes_connection/2
+          ],
+          recipe_flow: [
+            resolve: &ValueFlows.Recipe.GraphQL.recipe_flow/2
+          ],
+          recipe_flows: [
+            resolve: &ValueFlows.Recipe.GraphQL.recipe_flows_connection/2
+          ],
+          recipe_exchange: [
+            resolve: &ValueFlows.Recipe.GraphQL.recipe_exchange/2
+          ],
+          recipe_exchanges: [
+            resolve: &ValueFlows.Recipe.GraphQL.recipe_exchanges_connection/2
+          ],
+
           # Proposal
           proposal: [
             resolve: &ValueFlows.Proposal.GraphQL.proposal/2
           ],
           proposal_list: [
             resolve: &ValueFlows.ProposalList.GraphQL.proposal_list/2
+          ],
+          agreement_bundle: [
+            resolve: &ValueFlows.AgreementBundle.GraphQL.agreement_bundle/2
           ],
           proposals: [
             resolve: &ValueFlows.Proposal.GraphQL.proposals_connection/2
@@ -760,6 +909,51 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
         value_flows_mutation: %{
           create_agreement: [
             resolve: &ValueFlows.Agreement.GraphQL.create_agreement/2
+          ],
+          create_plan: [
+            resolve: &ValueFlows.Plan.GraphQL.create_plan/2
+          ],
+          update_plan: [
+            resolve: &ValueFlows.Plan.GraphQL.update_plan/2
+          ],
+          delete_plan: [
+            resolve: &ValueFlows.Plan.GraphQL.delete_plan/2
+          ],
+          create_recipe: [
+            resolve: &ValueFlows.Recipe.GraphQL.create_recipe/2
+          ],
+          update_recipe: [
+            resolve: &ValueFlows.Recipe.GraphQL.update_recipe/2
+          ],
+          delete_recipe: [
+            resolve: &ValueFlows.Recipe.GraphQL.delete_recipe/2
+          ],
+          create_recipe_process: [
+            resolve: &ValueFlows.Recipe.GraphQL.create_recipe_process/2
+          ],
+          update_recipe_process: [
+            resolve: &ValueFlows.Recipe.GraphQL.update_recipe_process/2
+          ],
+          delete_recipe_process: [
+            resolve: &ValueFlows.Recipe.GraphQL.delete_recipe_process/2
+          ],
+          create_recipe_flow: [
+            resolve: &ValueFlows.Recipe.GraphQL.create_recipe_flow/2
+          ],
+          update_recipe_flow: [
+            resolve: &ValueFlows.Recipe.GraphQL.update_recipe_flow/2
+          ],
+          delete_recipe_flow: [
+            resolve: &ValueFlows.Recipe.GraphQL.delete_recipe_flow/2
+          ],
+          create_recipe_exchange: [
+            resolve: &ValueFlows.Recipe.GraphQL.create_recipe_exchange/2
+          ],
+          update_recipe_exchange: [
+            resolve: &ValueFlows.Recipe.GraphQL.update_recipe_exchange/2
+          ],
+          delete_recipe_exchange: [
+            resolve: &ValueFlows.Recipe.GraphQL.delete_recipe_exchange/2
           ],
           create_commitment: [
             resolve: &ValueFlows.Planning.Commitment.GraphQL.create_commitment/2
@@ -793,6 +987,12 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           # propose_to: [
           #   resolve: &ValueFlows.Proposal.ProposedToGraphQL.propose_to/2
           # ],
+          create_agreement_bundle: [
+            resolve: &ValueFlows.AgreementBundle.GraphQL.create_agreement_bundle/2
+          ],
+          update_agreement_bundle: [
+            resolve: &ValueFlows.AgreementBundle.GraphQL.update_agreement_bundle/2
+          ],
           create_proposal_list: [
             resolve: &ValueFlows.ProposalList.GraphQL.create_proposal_list/2
           ],

@@ -36,9 +36,17 @@ defmodule ValueFlows.AllMigrations do
     ValueFlows.Planning.Fulfills.Migrations.up()
 
     ValueFlows.Claim.Settles.Migrations.up()
+
+    ValueFlows.Plan.Migrations.up()
+
+    ValueFlows.Recipe.Migrations.up()
   end
 
   def down do
+    ValueFlows.Recipe.Migrations.down()
+
+    ValueFlows.Plan.Migrations.down()
+
     # first: their foreign keys reference the event, commitment and claim tables
     ValueFlows.Claim.Settles.Migrations.down()
     ValueFlows.Planning.Fulfills.Migrations.down()

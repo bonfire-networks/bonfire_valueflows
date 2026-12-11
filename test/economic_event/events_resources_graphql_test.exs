@@ -130,6 +130,41 @@ defmodule ValueFlows.EconomicEvent.EventsResourcesGraphQLTest do
       assert resource["conformsTo"]["id"] == resource_conforms_to.id
     end
 
+    # an event sets the new resource's location (`atLocation`, `toLocation`) and its specification (`resourceConformsTo`) itself
+    for field <- ["currentLocation", "conformsTo"] do
+      test "newInventoriedResource refuses #{field}, which is not an input field" do
+        user = fake_agent!()
+        conn = user_conn(user)
+
+        query = """
+        mutation ($event: EconomicEventCreateParams!, $resource: EconomicResourceCreateParams) {
+          createEconomicEvent(event: $event, newInventoriedResource: $resource) {
+            economicResource { id }
+          }
+        }
+        """
+
+        vars = fn resource ->
+          %{
+            event: economic_event_input(%{"action" => "produce"}),
+            resource: resource
+          }
+        end
+
+        # control: the same mutation without the field creates the resource
+        assert %{"data" => %{"createEconomicEvent" => %{"economicResource" => %{"id" => _}}}} =
+                 gql_post_200(conn, %{query: query, variables: vars.(%{"name" => "a resource"})})
+
+        assert %{"errors" => [_ | _] = errors} =
+                 gql_post_200(conn, %{
+                   query: query,
+                   variables: vars.(%{"name" => "a resource", unquote(field) => "some-id"})
+                 })
+
+        assert Enum.any?(errors, &(&1["message"] =~ unquote(field)))
+      end
+    end
+
     test "increment an existing resource" do
       user = fake_agent!()
       unit = maybe_fake_unit(user)

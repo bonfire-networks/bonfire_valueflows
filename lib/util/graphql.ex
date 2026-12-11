@@ -28,13 +28,7 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
     end
 
     def fetch_classifications_edge(%{tags: _tags} = thing, _, _) do
-      thing = repo().maybe_preload(thing, tags: [:peered])
-
-      urls =
-        e(thing, :tags, [])
-        |> Enum.map(&Bonfire.Common.URIs.canonical_url(&1))
-
-      {:ok, urls}
+      {:ok, ValueFlows.Util.classification_urls(thing)}
     end
 
     def fetch_classifications_edge(_, _, _) do
@@ -127,5 +121,18 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
     end
 
     def image_content_url(_, _, _), do: {:ok, nil}
+
+    @doc "The image URLs of a thing, batched: one query for all the things of a page."
+    def image_list_urls(%{id: id}, _, _info) when is_binary(id) do
+      Absinthe.Resolution.Helpers.batch(
+        {__MODULE__, :fetch_image_list_urls, nil},
+        id,
+        fn urls_by_id -> {:ok, Map.get(urls_by_id, id, [])} end
+      )
+    end
+
+    def image_list_urls(_, _, _), do: {:ok, []}
+
+    def fetch_image_list_urls(_, ids), do: ValueFlows.Util.image_list_urls_by_id(ids)
   end
 end

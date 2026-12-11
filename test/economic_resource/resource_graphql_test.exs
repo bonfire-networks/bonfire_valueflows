@@ -138,6 +138,62 @@ defmodule ValueFlows.EconomicResource.GraphQLTest do
     end
   end
 
+  describe "economicResource.imageList" do
+    test "a new resource made through an event's newInventoriedResource reads its imageList in creation order" do
+      user = fake_agent!()
+      [first, second] = urls = unique_image_urls(2)
+
+      q =
+        create_economic_event_mutation([fields: [provider: [:id]]],
+          fields: [:id, :image_list]
+        )
+
+      vars = %{
+        event: economic_event_input(%{"action" => "produce"}),
+        newInventoriedResource: economic_resource_input(%{"imageList" => urls})
+      }
+
+      assert response =
+               grumble_post_key(q, user_conn(user), :create_economic_event, vars, "test", false)
+
+      assert [^first, ^second] = response["economicResource"]["imageList"]
+    end
+
+    test "a resource with no imageList reads an empty list" do
+      user = fake_agent!()
+      resource = fake_economic_resource!(user)
+
+      q = economic_resource_query(fields: [:image_list])
+
+      assert fetched =
+               grumble_post_key(q, user_conn(user), :economic_resource, %{id: resource.id})
+
+      assert fetched["imageList"] == []
+    end
+
+    test "an update replaces the imageList, and leaves it when not given" do
+      user = fake_agent!()
+      conn = user_conn(user)
+      resource = fake_economic_resource!(user)
+      [first, second] = unique_image_urls(2)
+      [third] = unique_image_urls(1)
+      q = update_economic_resource_mutation(fields: [:image_list])
+
+      update = fn attrs ->
+        grumble_post_key(
+          q,
+          conn,
+          :update_economic_resource,
+          %{resource: Map.put(attrs, "id", resource.id)}
+        )["economicResource"]
+      end
+
+      assert %{"imageList" => [^first, ^second]} = update.(%{"imageList" => [first, second]})
+      assert %{"imageList" => [^third]} = update.(%{"imageList" => [third]})
+      assert %{"imageList" => [^third]} = update.(%{"note" => "unchanged list"})
+    end
+  end
+
   describe "economicResources connection" do
     defp fake_resources_and_deleted!(user) do
       resources = some(5, fn -> fake_economic_resource!(user) end)

@@ -37,6 +37,8 @@ defmodule ValueFlows.Process do
 
     belongs_to(:context, Needle.Pointer)
 
+    belongs_to(:planned_within, ValueFlows.Plan)
+
     has_many(:intended_inputs, Intent,
       foreign_key: :input_of_id,
       references: :id
@@ -84,7 +86,7 @@ defmodule ValueFlows.Process do
 
   @required ~w(name is_public)a
   @cast @required ++
-          ~w(note has_beginning has_end finished is_disabled context_id based_on_id)a
+          ~w(note has_beginning has_end finished is_disabled context_id based_on_id planned_within_id)a
 
   def validate_changeset(attrs \\ %{}) do
     %Process{}

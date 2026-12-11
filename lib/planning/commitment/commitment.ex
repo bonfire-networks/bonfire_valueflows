@@ -59,7 +59,8 @@ defmodule ValueFlows.Planning.Commitment do
 
     belongs_to(:at_location, Geolocation)
 
-    # belongs_to :independent_demand_of, Plan
+    belongs_to(:planned_within, ValueFlows.Plan)
+    belongs_to(:independent_demand_of, ValueFlows.Plan)
 
     belongs_to(:creator, ValueFlows.Util.user_schema())
 
@@ -83,6 +84,7 @@ defmodule ValueFlows.Planning.Commitment do
       has_beginning has_end has_point_in_time due
       finished note state stage_id
       context_id at_location_id clause_of_id reciprocal_clause_of_id
+      planned_within_id independent_demand_of_id
       deleted_at disabled_at
     ]a
 

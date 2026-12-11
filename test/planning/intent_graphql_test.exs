@@ -216,6 +216,31 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
       assert_connection_paging(user_conn(user), "intents", Enum.map(intents, & &1.id))
     end
 
+    test "a page of intents asking imageList reads each one's images in order, in as many queries as one intent takes" do
+      user = fake_agent!()
+      conn = user_conn(user)
+
+      by_id =
+        Map.new(1..3, fn n ->
+          urls = unique_image_urls(n)
+          {fake_intent!(user, %{image_list: urls}).id, urls}
+        end)
+
+      {nodes, many} =
+        Bonfire.Common.Testing.count_queries(fn ->
+          fetch_connection(conn, "intents", %{first: 20}, "id imageList") |> Map.fetch!("edges")
+        end)
+
+      assert Map.new(nodes, &{&1["node"]["id"], &1["node"]["imageList"]}) == by_id
+
+      {_, one} =
+        Bonfire.Common.Testing.count_queries(fn ->
+          fetch_connection(conn, "intents", %{first: 1}, "id imageList")
+        end)
+
+      assert many == one, "3 intents took #{many} queries, 1 intent took #{one}"
+    end
+
     test "a filter narrows the connection, which still pages and counts" do
       user = fake_agent!()
       other = fake_agent!()
@@ -481,27 +506,46 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
       assert intent["image"] |> String.split_at(-4) |> elem(1) == ".png"
     end
 
-    # FIXME
-    @tag :skip
-    test "create an intent with URIs as classification" do
+    test "creates a new intent with an imageList, read back in creation order" do
       user = fake_agent!()
+      [first, second] = urls = unique_image_urls(2)
 
-      tags = some(1..5, &url/0)
+      q = create_intent_mutation(fields: [:image_list])
+      vars = %{intent: intent_input(%{"imageList" => urls})}
+
+      assert intent = grumble_post_key(q, user_conn(user), :create_intent, vars)["intent"]
+      assert [^first, ^second] = intent["imageList"]
+    end
+
+    test "an intent with no imageList reads an empty list" do
+      user = fake_agent!()
+      intent = fake_intent!(user)
+
+      q = intent_query(fields: [:image_list])
+
+      assert fetched = grumble_post_key(q, user_conn(user), :intent, %{id: intent.id})
+      assert fetched["imageList"] == []
+    end
+
+    test "a classification URL that is a local object is tagged as that object" do
+      user = fake_agent!()
+      other = fake_agent!()
+      category = Bonfire.Classify.Simulate.fake_category!(user)
+
+      urls = [
+        Bonfire.Common.URIs.canonical_url(other, preload_if_needed: true),
+        Bonfire.Common.URIs.canonical_url(category, preload_if_needed: true)
+      ]
 
       q = create_intent_mutation(fields: [:resource_classified_as])
-      conn = user_conn(user)
 
-      vars = %{
-        intent:
-          intent_input(%{
-            "resourceClassifiedAs" => tags
-          })
-      }
+      vars = %{intent: intent_input(%{"resourceClassifiedAs" => urls})}
 
-      assert intent = grumble_post_key(q, conn, :create_intent, vars)["intent"]
+      assert intent = grumble_post_key(q, user_conn(user), :create_intent, vars)["intent"]
+      assert intent["resourceClassifiedAs"] == urls
 
-      assert_intent(intent)
-      assert intent["resourceClassifiedAs"] == tags
+      # they are tagged as the objects, so no link Media was made for them
+      for url <- urls, do: assert({:error, :not_found} = Bonfire.Files.Media.get_by_path(url))
     end
 
     test "create an intent with categories/tags" do
@@ -533,6 +577,66 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
       conn = user_conn(user)
       vars = %{intent: intent_input(%{"action" => "reading"})}
       assert [%{"field" => "action_id"}] = grumble_post_errors(q, conn, vars)
+    end
+  end
+
+  describe "update_intent classification" do
+    # an intent classified by the URLs of two objects of this instance, and a third object's URL
+    defp classified_intent(user) do
+      urls =
+        for object <- [
+              fake_agent!(),
+              Bonfire.Classify.Simulate.fake_category!(user),
+              fake_agent!()
+            ],
+            do: Bonfire.Common.URIs.canonical_url(object, preload_if_needed: true)
+
+      [first, second, third] = urls
+
+      create = create_intent_mutation(fields: [:resource_classified_as])
+      vars = %{intent: intent_input(%{"resourceClassifiedAs" => [first, second]})}
+      assert intent = grumble_post_key(create, user_conn(user), :create_intent, vars)["intent"]
+
+      {intent["id"], first, second, third}
+    end
+
+    defp update_classified_as(user, id, attrs) do
+      q = update_intent_mutation(fields: [:resource_classified_as])
+      vars = %{intent: intent_input(Map.put(attrs, "id", id))}
+      assert grumble_post_key(q, user_conn(user), :update_intent, vars)["intent"]
+    end
+
+    defp read_classified_as(user, id) do
+      q = intent_query(fields: [:resource_classified_as])
+      grumble_post_key(q, user_conn(user), :intent, %{id: id})["resourceClassifiedAs"]
+    end
+
+    test "an update with a new resourceClassifiedAs list replaces the old one" do
+      user = fake_agent!()
+      {id, first, second, third} = classified_intent(user)
+      assert Enum.sort(read_classified_as(user, id)) == Enum.sort([first, second])
+
+      update_classified_as(user, id, %{"resourceClassifiedAs" => [third]})
+
+      assert read_classified_as(user, id) == [third]
+    end
+
+    test "an update that omits resourceClassifiedAs keeps the classification" do
+      user = fake_agent!()
+      {id, first, second, _third} = classified_intent(user)
+
+      update_classified_as(user, id, %{})
+
+      assert Enum.sort(read_classified_as(user, id)) == Enum.sort([first, second])
+    end
+
+    test "an update with an empty resourceClassifiedAs clears the classification" do
+      user = fake_agent!()
+      {id, _first, _second, _third} = classified_intent(user)
+
+      update_classified_as(user, id, %{"resourceClassifiedAs" => []})
+
+      assert read_classified_as(user, id) == []
     end
   end
 
@@ -647,6 +751,28 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
 
       assert resp = grumble_post_key(q, conn, :update_intent, vars)["intent"]
       assert resp["image"] |> String.split_at(-4) |> elem(1) == ".png"
+    end
+
+    test "an update replaces the imageList, and leaves it when not given" do
+      user = fake_agent!()
+      intent = fake_intent!(user)
+      [first, second] = unique_image_urls(2)
+      [third] = unique_image_urls(1)
+      q = update_intent_mutation(fields: [:image_list])
+      conn = user_conn(user)
+
+      update = fn attrs ->
+        grumble_post_key(
+          q,
+          conn,
+          :update_intent,
+          %{intent: intent_input(Map.put(attrs, "id", intent.id))}
+        )["intent"]
+      end
+
+      assert %{"imageList" => [^first, ^second]} = update.(%{"imageList" => [first, second]})
+      assert %{"imageList" => [^third]} = update.(%{"imageList" => [third]})
+      assert %{"imageList" => [^third]} = update.(%{})
     end
 
     test "updates an existing intent with an action" do

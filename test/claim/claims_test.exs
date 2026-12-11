@@ -1,7 +1,7 @@
 defmodule ValueFlows.Claim.ClaimsTest do
   use Bonfire.ValueFlows.DataCase, async: true
 
-  # import Bonfire.Common.Simulation
+  import Bonfire.Common.Simulation, only: [some: 2]
 
   import ValueFlows.Simulate
   import ValueFlows.Test.Faking
@@ -80,6 +80,23 @@ defmodule ValueFlows.Claim.ClaimsTest do
   end
 
   describe "many" do
+  end
+
+  describe "triggered" do
+    test "returns at most the limit, newest first, and only claims with a triggered_by" do
+      user = fake_agent!()
+      event = fake_economic_event!(user)
+
+      triggered = some(3, fn -> fake_claim!(user, %{triggered_by: event.id}) end)
+      untriggered = fake_claim!(user)
+
+      assert {:ok, all} = Claims.triggered(user, 10)
+      assert Enum.map(all, & &1.id) == triggered |> Enum.map(& &1.id) |> Enum.sort(:desc)
+      refute untriggered.id in Enum.map(all, & &1.id)
+
+      assert {:ok, limited} = Claims.triggered(user, 2)
+      assert Enum.map(limited, & &1.id) == all |> Enum.map(& &1.id) |> Enum.take(2)
+    end
   end
 
   describe "create" do

@@ -59,6 +59,24 @@ defmodule Valueflows.Knowledge.Action.GraphQLTest do
     end
   end
 
+  describe "Action.note" do
+    test "gives the note of the action, in the single query and the list" do
+      conn = user_conn(fake_agent!())
+      {:ok, %{note: note}} = ValueFlows.Knowledge.Action.Actions.action("transfer")
+      assert is_binary(note)
+
+      assert %{"data" => %{"action" => %{"id" => "transfer", "note" => ^note}}} =
+               gql_post_200(conn, %{
+                 query: ~s|{ action(id: "transfer") { id note } }|
+               })
+
+      assert %{"data" => %{"actions" => actions}} =
+               gql_post_200(conn, %{query: "{ actions { id note } }"})
+
+      assert %{"note" => ^note} = Enum.find(actions, &(&1["id"] == "transfer"))
+    end
+  end
+
   describe "actions" do
     test "fetches all actions" do
       user = fake_agent!()

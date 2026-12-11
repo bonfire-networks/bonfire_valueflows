@@ -168,8 +168,10 @@ defmodule ValueFlows.Planning.Intent.Intents do
     attrs = prepare_attrs(inputs, creator)
 
     repo().transact_with(fn ->
-      with {:ok, intent} <-
+      with :ok <- ValueFlows.Plans.validate_links(creator, inputs, [:planned_within]),
+           {:ok, intent} <-
              repo().insert(Intent.create_changeset(creator, attrs)),
+           {:ok, _} <- ValueFlows.Util.put_image_list(creator, intent, attrs),
            intent <- preload_all(%{intent | creator: creator}),
            {:ok, intent} <- ValueFlows.Util.try_tag_thing(creator, intent, attrs),
            {:ok, _activity} <- ValueFlows.Util.publish(creator, :intend, intent, attrs: inputs) do
@@ -194,6 +196,7 @@ defmodule ValueFlows.Planning.Intent.Intents do
   def update(current_user, %Intent{} = intent, changes, verb, opts) do
     # TODO: decide whether the intent page's `:schedule`, `:assign` and `:label` actions should check their own verb instead of `:edit`
     with :ok <- ValueFlows.Util.can?(current_user, :edit, intent),
+         :ok <- ValueFlows.Plans.validate_links(current_user, changes, [:planned_within]),
          {:ok, changes} <- ValueFlows.Util.apply_upload(changes, opts) do
       do_update(current_user, intent, changes, verb)
     end
@@ -211,8 +214,10 @@ defmodule ValueFlows.Planning.Intent.Intents do
     repo().transact_with(fn ->
       with {:ok, intent} <-
              repo().update(Intent.update_changeset(intent, attrs)),
+           {:ok, _} <- ValueFlows.Util.put_image_list(current_user, intent, attrs),
            intent <- preload_all(intent),
-           {:ok, intent} <- ValueFlows.Util.try_tag_thing(current_user, intent, attrs),
+           {:ok, intent} <-
+             ValueFlows.Util.try_tag_thing(current_user, intent, attrs, replace: true),
            {:ok, _} <- ValueFlows.Util.publish(intent, verb) do
         {:ok, intent}
       end
@@ -355,6 +360,7 @@ defmodule ValueFlows.Planning.Intent.Intents do
     |> Enums.maybe_put(:input_of_id, Enums.attr_get_id(attrs, :input_of))
     |> Enums.maybe_put(:output_of_id, Enums.attr_get_id(attrs, :output_of))
     |> Enums.maybe_put(:stage_id, Enums.attr_get_id(attrs, :stage))
+    |> Enums.maybe_put(:planned_within_id, Enums.attr_get_id(attrs, :planned_within))
     |> Enums.maybe_put(
       :resource_conforms_to_id,
       Enums.attr_get_id(attrs, :resource_conforms_to)

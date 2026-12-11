@@ -1,11 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
   defmodule ValueFlows.Knowledge.Action.GraphQL do
-    # use Absinthe.Schema.Notation
-    # import_sdl path: "lib/value_flows/graphql/schemas/knowledge.gql"
-
     def action(%{id: id}, _) do
-      # {:ok, Simulate.action()}
       ValueFlows.Knowledge.Action.Actions.action(id)
     end
 

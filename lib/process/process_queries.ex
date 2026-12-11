@@ -4,6 +4,7 @@ defmodule ValueFlows.Process.Queries do
   # alias ValueFlows.Processes
 
   import Bonfire.Common.Repo.Utils, only: [match_admin: 0]
+  import Bonfire.Boundaries.Queries, only: [boundarise: 3]
   import Ecto.Query
   import Geo.PostGIS
 
@@ -90,17 +91,21 @@ defmodule ValueFlows.Process.Queries do
 
   def filter(q, {:user, match_admin()}), do: q
 
+  # `published_at` says nothing about who may read a process (`is_public` is always set), so its boundaries decide
   def filter(q, {:user, nil}) do
-    filter(q, ~w(disabled private)a)
+    q
+    |> filter(~w(disabled private)a)
+    |> boundarise(process.id, current_user: nil)
   end
 
-  def filter(q, {:user, %{id: user_id}}) do
+  def filter(q, {:user, %{id: user_id} = user}) do
     q
     |> where(
       [process: c],
       not is_nil(c.published_at) or c.creator_id == ^user_id
     )
     |> filter(~w(disabled)a)
+    |> boundarise(process.id, current_user: user)
   end
 
   ## by status
@@ -151,6 +156,14 @@ defmodule ValueFlows.Process.Queries do
 
   def filter(q, {:context_id, ids}) when is_list(ids) do
     where(q, [process: c], c.context_id in ^ids)
+  end
+
+  def filter(q, {:planned_within_id, id}) when is_binary(id) do
+    where(q, [process: c], c.planned_within_id == ^id)
+  end
+
+  def filter(q, {:planned_within_id, ids}) when is_list(ids) do
+    where(q, [process: c], c.planned_within_id in ^ids)
   end
 
   def filter(q, {:agent_id, id}) when is_binary(id) do

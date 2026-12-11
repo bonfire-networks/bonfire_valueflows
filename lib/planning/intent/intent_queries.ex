@@ -289,6 +289,14 @@ defmodule ValueFlows.Planning.Intent.Queries do
     where(q, [intent: c], c.input_of_id == ^id)
   end
 
+  def filter(q, {:planned_within_id, id}) when is_binary(id) do
+    where(q, [intent: c], c.planned_within_id == ^id)
+  end
+
+  def filter(q, {:planned_within_id, ids}) when is_list(ids) do
+    where(q, [intent: c], c.planned_within_id in ^ids)
+  end
+
   def filter(q, {:start_date, start_date}) do
     where(
       q,

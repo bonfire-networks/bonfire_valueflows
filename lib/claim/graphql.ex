@@ -7,7 +7,6 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
     alias Bonfire.API.GraphQL
     alias Bonfire.API.GraphQL.FetchPage
     alias Bonfire.API.GraphQL.ResolveField
-    alias Bonfire.API.GraphQL.ResolveRootPage
 
     alias ValueFlows.Claim.Claims
 
@@ -20,17 +19,15 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
       })
     end
 
-    def claims(page_opts, info) do
-      ResolveRootPage.run(%ResolveRootPage{
-        module: __MODULE__,
-        fetcher: :fetch_claims,
-        page_opts: page_opts,
-        info: info,
-        cursor_validators: [
-          &(is_integer(&1) and &1 >= 0),
-          &Needle.UID.cast/1
-        ]
-      })
+    @doc "Resolves the `claims` Relay connection: one query per page, plus a count only when `pageInfo.totalCount` is requested. Only claims the user may see are listed and counted."
+    def claims_connection(args, info) do
+      query =
+        ValueFlows.Claim.Queries.query(ValueFlows.Claim, [
+          :default,
+          creator: GraphQL.current_user(info)
+        ])
+
+      Bonfire.API.GraphQL.Pagination.connection_paginate_with_count(query, args, info)
     end
 
     def fetch_claim(_info, id) do

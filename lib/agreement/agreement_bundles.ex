@@ -32,6 +32,43 @@ defmodule ValueFlows.AgreementBundles do
     end)
   end
 
+  @doc """
+  Updates a bundle's name and note. The `bundles` attr, a list of agreement ids, makes those the only agreements in the bundle: the others are taken out of it. Without `bundles` the agreements stay as they are. Needs `current_user:` who created the bundle or may edit it, else `{:error, :not_permitted}`.
+
+  Refused as in `create/2` for an unknown agreement, one in another bundle, or one the user may not edit, and then nothing is changed. Costs the update, the edit check, and for the agreements one unbundling update plus the same as `create/2`.
+  """
+  def update(%AgreementBundle{} = bundle, attrs, opts) when is_map(attrs) do
+    user = opts[:current_user]
+
+    if not is_nil(user) and ValueFlows.Util.can?(user, :edit, bundle) == :ok do
+      {agreement_ids, attrs} = pop_bundles(attrs)
+
+      repo().transact_with(fn ->
+        with {:ok, bundle} <- repo().update(AgreementBundle.update_changeset(bundle, attrs)),
+             :ok <- unbundle_others(bundle, agreement_ids),
+             :ok <- bundle_agreements(user, bundle, agreement_ids) do
+          {:ok, bundle}
+        end
+      end)
+    else
+      {:error, :not_permitted}
+    end
+  end
+
+  defp unbundle_others(_bundle, nil), do: :ok
+
+  defp unbundle_others(bundle, agreements) when is_list(agreements) do
+    ids = agreements |> Enum.map(&Bonfire.Common.Enums.id/1) |> Enum.uniq()
+
+    {_count, _} =
+      repo().update_all(
+        from(a in Agreement, where: a.bundled_in_id == ^bundle.id and a.id not in ^ids),
+        set: [bundled_in_id: nil]
+      )
+
+    :ok
+  end
+
   defp pop_bundles(attrs) do
     case Map.pop(attrs, :bundles) do
       {nil, attrs} -> Map.pop(attrs, "bundles")

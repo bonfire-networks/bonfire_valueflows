@@ -107,6 +107,46 @@ defmodule ValueFlows.Planning.Intent.IntentsTest do
       intent = repo().preload(intent, :tags)
       assert Enum.count(intent.tags) == Enum.count(tags)
     end
+
+    test "an image URL that fails to upload is skipped and logged, and the others are still attached" do
+      user = fake_agent!()
+      [good] = unique_image_urls(1)
+      failing = "/no/such/file.png"
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert {:ok, intent} = Intents.create(user, intent(%{image_list: [good, failing]}))
+          assert ValueFlows.Util.image_list_urls(intent) == [good]
+        end)
+
+      assert log =~ failing
+    end
+
+    test "an update whose image URLs all fail to upload keeps the existing images and logs the URLs" do
+      user = fake_agent!()
+      [good] = unique_image_urls(1)
+      failing = ["/no/such/file.png", "/no/such/other.png"]
+      assert {:ok, intent} = Intents.create(user, intent(%{image_list: [good]}))
+      assert ValueFlows.Util.image_list_urls(intent) == [good]
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert {:ok, updated} = Intents.update(user, intent, %{image_list: failing})
+          assert ValueFlows.Util.image_list_urls(updated) == [good]
+        end)
+
+      for url <- failing, do: assert(log =~ url)
+    end
+
+    test "an update with an empty image list clears the existing images" do
+      user = fake_agent!()
+      [good] = unique_image_urls(1)
+      assert {:ok, intent} = Intents.create(user, intent(%{image_list: [good]}))
+      assert ValueFlows.Util.image_list_urls(intent) == [good]
+
+      assert {:ok, updated} = Intents.update(user, intent, %{image_list: []})
+      assert ValueFlows.Util.image_list_urls(updated) == []
+    end
   end
 
   describe "publish" do

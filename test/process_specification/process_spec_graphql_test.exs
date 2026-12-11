@@ -109,6 +109,28 @@ defmodule ValueFlows.Knowledge.ProcessSpecification.GraphQLTest do
     # end
   end
 
+  describe "createProcessSpecification with an image" do
+    test "creates a new process specification with a url image, and reads it back" do
+      user = fake_agent!()
+
+      q = create_process_specification_mutation(fields: [:image])
+      conn = user_conn(user)
+
+      vars = %{
+        process_specification:
+          process_specification_input(%{"image" => "https://via.placeholder.com/150.png"})
+      }
+
+      assert spec =
+               grumble_post_key(q, conn, :create_process_specification, vars)[
+                 "processSpecification"
+               ]
+
+      assert_process_specification(spec)
+      assert spec["image"] |> String.split_at(-4) |> elem(1) == ".png"
+    end
+  end
+
   describe "updateProcessSpecification" do
     test "update an existing process specification" do
       user = fake_agent!()

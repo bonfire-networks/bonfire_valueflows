@@ -25,6 +25,13 @@ defmodule ValueFlows.Test.Faking do
   alias ValueFlows.Proposal
   alias ValueFlows.ValueCalculation
 
+  @doc "`count` image URLs no other test uses, so each makes its own media row and the rows are made in the order given."
+  def unique_image_urls(count) do
+    for _ <- 1..count do
+      "https://via.placeholder.com/#{Ecto.UUID.generate()}.png"
+    end
+  end
+
   @doc "A user no guest can read: its boundary entries are removed, so the default `:read` check on it fails without a current user."
   def fake_unreadable_agent! do
     import Ecto.Query, only: [from: 2]
@@ -1144,6 +1151,23 @@ defmodule ValueFlows.Test.Faking do
 
   def economic_resource_response_fields(extra \\ []) do
     [economic_resource: economic_resource_fields(extra)]
+  end
+
+  def update_economic_resource_mutation(options \\ []) do
+    gen_mutation(
+      [resource: type!(:economic_resource_update_params)],
+      &update_economic_resource_submutation/1,
+      options
+    )
+  end
+
+  def update_economic_resource_submutation(options \\ []) do
+    gen_submutation(
+      [resource: var(:resource)],
+      :update_economic_resource,
+      &economic_resource_response_fields/1,
+      options
+    )
   end
 
   def economic_resource_query(options \\ []) do

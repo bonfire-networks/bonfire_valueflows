@@ -11,6 +11,7 @@ defmodule ValueFlows.Planning.Commitment.Commitments do
   @typep attrs :: Commitment.attrs()
 
   @agreement_links [:clause_of, :reciprocal_clause_of]
+  @plan_links [:planned_within, :independent_demand_of]
 
   def one(filters),
     do: repo().single(Queries.query(filters))
@@ -20,6 +21,11 @@ defmodule ValueFlows.Planning.Commitment.Commitments do
 
   def many(filters \\ []),
     do: {:ok, repo().many(Queries.query(Commitment, filters))}
+
+  def fields(group_fn, filters \\ []) when is_function(group_fn, 1) do
+    {:ok, commitments} = many(filters)
+    {:ok, Bonfire.API.GraphQL.Fields.new(commitments, group_fn)}
+  end
 
   def preload_all(comm) do
     {:ok, comm} = one(id: comm.id, preload: :all)
@@ -32,7 +38,8 @@ defmodule ValueFlows.Planning.Commitment.Commitments do
   @spec create(any(), attrs()) ::
           {:ok, Commitment.t()} | {:error, Changeset.t()}
   def create(creator, attrs) when is_map(attrs) do
-    with :ok <- ValueFlows.Agreements.validate_links(creator, attrs, @agreement_links) do
+    with :ok <- ValueFlows.Agreements.validate_links(creator, attrs, @agreement_links),
+         :ok <- ValueFlows.Plans.validate_links(creator, attrs, @plan_links) do
       do_create(creator, prep_attrs(attrs, creator))
     end
   end
@@ -68,7 +75,8 @@ defmodule ValueFlows.Planning.Commitment.Commitments do
     import ValueFlows.Util, only: [can?: 2]
 
     with :ok <- can?(user, comm),
-         :ok <- ValueFlows.Agreements.validate_links(user, changes, @agreement_links) do
+         :ok <- ValueFlows.Agreements.validate_links(user, changes, @agreement_links),
+         :ok <- ValueFlows.Plans.validate_links(user, changes, @plan_links) do
       do_update(user, comm, changes)
     end
   end
@@ -82,7 +90,7 @@ defmodule ValueFlows.Planning.Commitment.Commitments do
       with {:ok, comm} <-
              Commitment.update_changeset(comm, attrs) |> repo().update(),
            comm <- preload_all(comm),
-           {:ok, comm} <- ValueFlows.Util.try_tag_thing(user, comm, attrs) do
+           {:ok, comm} <- ValueFlows.Util.try_tag_thing(user, comm, attrs, replace: true) do
         {:ok, comm}
       end
     end)
@@ -145,6 +153,11 @@ defmodule ValueFlows.Planning.Commitment.Commitments do
     )
     |> Enums.maybe_put(:at_location_id, Enums.attr_get_id(attrs, :at_location))
     |> Enums.maybe_put(:stage_id, Enums.attr_get_id(attrs, :stage))
+    |> Enums.maybe_put(:planned_within_id, Enums.attr_get_id(attrs, :planned_within))
+    |> Enums.maybe_put(
+      :independent_demand_of_id,
+      Enums.attr_get_id(attrs, :independent_demand_of)
+    )
     |> Enums.maybe_put(:clause_of_id, Enums.attr_get_id(attrs, :clause_of))
     |> Enums.maybe_put(:reciprocal_clause_of_id, Enums.attr_get_id(attrs, :reciprocal_clause_of))
     |> ValueFlows.Util.parse_measurement_attrs(creator)

@@ -61,6 +61,10 @@ defmodule ValueFlows.Util do
   end
 
   def publish(creator, verb, thing, opts) do
+    # a non-public boundary makes feed fan-out classify the creator, and the thing's creator, as local or remote, which needs their peered info: load it here, once, only when missing
+    creator = repo().maybe_preload(creator, character: [:peered])
+    thing = maybe_preload_creator_peered(thing)
+
     # creator = as_subject(creator)
     # this sets permissions & returns recipients in opts to be used for publishing
     opts = prepare_opts_and_maybe_set_boundaries(creator, thing, opts)
@@ -88,10 +92,17 @@ defmodule ValueFlows.Util do
     end
   end
 
+  defp maybe_preload_creator_peered(%schema{} = thing) do
+    if function_exported?(schema, :__schema__, 2) and schema.__schema__(:association, :creator),
+      do: repo().maybe_preload(thing, creator: [character: [:peered]]),
+      else: thing
+  end
+
+  defp maybe_preload_creator_peered(thing), do: thing
+
   def prepare_opts_and_maybe_set_boundaries(creator, thing, opts \\ []) do
     # TODO: make default audience configurable & per object audience selectable by user in API and UI (note: also in `Federation.ap_prepare_activity`)
-    # the caller's choice, then the per-type config, then the creator's own default preset setting (user, then instance, then public), as the composer does for posts
-    # Bonfire.Common.Config.get_ext(__MODULE__, :default_boundary_preset, "public") - replaced: the key was set nowhere, and one fixed default ignored the creator's own setting and the per-type default
+    # the caller's choice, then the per-type setting (user, then instance, then config), then private
     boundary_preset =
       e(opts, :attrs, :to_boundaries, nil) ||
         default_boundary_preset_for(creator, thing)
@@ -140,7 +151,8 @@ defmodule ValueFlows.Util do
   end
 
   defp default_boundary_preset_for(creator, thing) do
-    # the type's preset: the creator's own setting, else the instance's, else the type's config entry (nil when none)
+    # the type's preset: the creator's own setting, else the instance's, else the type's config entry, else private (the creator's general default preset for posts is not used)
+    # TODO: a settings UI for these per-type defaults (one row per type, showing the config's value as the default); today they can only be set in code
     type_preset =
       if is_struct(thing) do
         Bonfire.Common.Settings.get(
@@ -153,17 +165,7 @@ defmodule ValueFlows.Util do
     # saved settings may come back with atom values
     if not is_nil(type_preset) and maybe_to_string(type_preset) != "",
       do: maybe_to_string(type_preset),
-      else: default_boundary_preset_from_user(creator)
-  end
-
-  defp default_boundary_preset_from_user(creator) do
-    with true <- module_enabled?(Bonfire.Boundaries.Presets, creator),
-         [{preset_id, _name} | _] <-
-           Bonfire.Boundaries.Presets.default_boundaries(current_user: creator) do
-      preset_id
-    else
-      _ -> "public"
-    end
+      else: "private"
   end
 
   def publish(%{creator: creator, creator_id: creator_id, id: _} = thing, :update) do
@@ -321,6 +323,66 @@ defmodule ValueFlows.Util do
     nil
   end
 
+  @doc "The URLs of the images attached to `thing` (through the `files` association), in the order the media were made: sorted by the media's id, which is a ULID."
+  def image_list_urls(%{id: id}) when is_binary(id),
+    do: image_list_urls_by_id([id]) |> Map.get(id, [])
+
+  def image_list_urls(_), do: []
+
+  @doc "The image URLs (see `image_list_urls/1`) of several things in one query, as a map from each thing's id to its URLs in order. A thing with no images is not in the map."
+  def image_list_urls_by_id(ids) when is_list(ids) do
+    import Ecto.Query, only: [from: 2]
+
+    from(f in Bonfire.Files,
+      join: m in assoc(f, :media),
+      where: f.id in ^ids,
+      order_by: [asc: m.id],
+      select: {f.id, m}
+    )
+    |> repo().all()
+    |> Enum.flat_map(fn {id, media} ->
+      case Bonfire.Files.ImageUploader.remote_url(media) do
+        nil -> []
+        url -> [{id, url}]
+      end
+    end)
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+  end
+
+  @doc "Makes the images of `thing` the ones at the URLs in `attrs[:image_list]`, replacing any it had. Does nothing when the attributes have no `:image_list`, or when it has URLs and none of them uploads (the images stay and it is logged); an empty list clears them."
+  def put_image_list(creator, thing, attrs) do
+    case Map.get(attrs, :image_list) do
+      urls when is_list(urls) ->
+        Bonfire.Files.update_object_media(thing, urls, fn ->
+          case upload_image_urls(creator, urls) do
+            [] when urls != [] ->
+              error(urls, "Keeping the existing images, as none of the image URLs uploaded")
+              :keep
+
+            media ->
+              media
+          end
+        end)
+
+      _ ->
+        {:ok, thing}
+    end
+  end
+
+  # one at a time, so the media ids (and so the list's order) follow the order of the URLs; a URL that fails to upload is logged and left out, so the others are still attached
+  defp upload_image_urls(creator, urls) do
+    Enum.flat_map(urls, fn url ->
+      case Bonfire.Files.upload(Bonfire.Files.ImageUploader, creator, url, %{}) do
+        {:ok, media} ->
+          [media]
+
+        other ->
+          warn(other, "Skipping an image URL that failed to upload: #{url}")
+          []
+      end
+    end)
+  end
+
   def content_url_or_path(content) do
     e(
       content,
@@ -456,15 +518,22 @@ defmodule ValueFlows.Util do
     maybe_classification(user, tag) |> e(:id, nil)
   end
 
-  @doc "Tags a thing, as the user may (`:tag` on it, or its creator). With no user, pass `skip_boundary_check: true` in `opts` for a system path, or it is refused."
+  @doc "Tags a thing, as the user may (`:tag` on it, or its creator). With no user, pass `skip_boundary_check: true` in `opts` for a system path, or it is refused. With `replace: true` in `opts` (for an update), the thing's tags become exactly the given ones, so an empty list clears them; given attrs with none of the tag keys set, the tags stay as they are."
   def try_tag_thing(user, thing, attrs_or_tags, opts \\ [])
 
   def try_tag_thing(user, thing, %{} = attrs, opts) do
     if not is_nil(thing) and module_enabled?(Bonfire.Tag, user) do
-      input_tags =
-        List.wrap(e(attrs, :tags, [])) ++
-          List.wrap(e(attrs, :resource_classified_as, [])) ++
-          List.wrap(e(attrs, :classified_as, []))
+      tag_keys = [:tags, :resource_classified_as, :classified_as]
+
+      # `e/3` gives its default for an empty list too, and an empty list sent is what clears the tags
+      value = fn key -> Map.get(attrs, key, Map.get(attrs, Atom.to_string(key))) end
+
+      input_tags = Enum.flat_map(tag_keys, &List.wrap(value.(&1)))
+
+      opts =
+        if Enum.any?(tag_keys, &(not is_nil(value.(&1)))),
+          do: opts,
+          else: Keyword.delete(opts, :replace)
 
       try_tag_thing(user, thing, input_tags, opts)
     else
@@ -472,18 +541,66 @@ defmodule ValueFlows.Util do
     end
   end
 
-  # nothing to tag, so nothing to check
-  def try_tag_thing(_user, thing, [], _opts), do: {:ok, thing}
-
   def try_tag_thing(user, thing, tags, opts) when is_list(tags) do
-    # debug(thing)
-    if not is_nil(thing) and module_enabled?(Bonfire.Tag, user) do
-      Bonfire.Tag.maybe_tag(user, thing, tags, true, opts)
-      # Bonfire.Tag.maybe_tag(as_subject(user), thing, tags)
-    else
-      {:ok, thing}
+    cond do
+      is_nil(thing) or not module_enabled?(Bonfire.Tag, user) ->
+        {:ok, thing}
+
+      opts[:replace] == true ->
+        replace_tags(user, thing, tags, Keyword.delete(opts, :replace))
+
+      # nothing to tag, so nothing to check
+      tags == [] ->
+        {:ok, thing}
+
+      true ->
+        Bonfire.Tag.maybe_tag(user, thing, tags, true, opts)
     end
   end
+
+  # the thing's tags become exactly the given ones: only those dropped are removed, and only those new are added
+  defp replace_tags(user, thing, tags, opts) do
+    if opts[:skip_boundary_check] == true or can?(user, :tag, thing) == :ok do
+      resolved = tags |> Enum.map(&Bonfire.Tag.resolve_tag(user, &1)) |> Enum.reject(&is_nil/1)
+      thing = repo().maybe_preload(thing, :tags)
+
+      with {:ok, _} <- Bonfire.Tag.maybe_update_tags(user, thing, %{tags: resolved}, opts) do
+        {:ok, Map.put(thing, :tags, resolved)}
+      end
+    else
+      error(thing, "No permission to tag this")
+      {:error, :not_permitted}
+    end
+  end
+
+  @doc "The URLs a thing is classified as: the canonical URL of each object it is tagged with, and the `path` of each link Media (made for a URL that is not an object)."
+  def classification_urls(%{tags: _} = thing) do
+    # an actor (a user or category) has its locality under `character`, any other object on itself, and the type of a user's URL depends on its `shared_user`
+    tags =
+      thing
+      |> repo().maybe_preload(tags: [:peered, :shared_user, character: [:peered]])
+      |> e(:tags, [])
+
+    # the link Media, in one query, as a pointer does not have its `path`
+    paths =
+      case tags |> Enum.filter(&link_media?/1) |> Enum.map(& &1.id) do
+        [] ->
+          %{}
+
+        ids ->
+          {:ok, media} = Bonfire.Files.Media.many(id: ids)
+          Map.new(media, &{&1.id, &1.path})
+      end
+
+    Enum.map(tags, &(paths[&1.id] || Bonfire.Common.URIs.canonical_url(&1)))
+  end
+
+  def classification_urls(_), do: nil
+
+  defp link_media?(%{table_id: table_id}),
+    do: Needle.Tables.schema(table_id) == {:ok, Bonfire.Files.Media}
+
+  defp link_media?(_), do: false
 
   def map_values(%{} = map, func) do
     for {k, v} <- map, into: %{}, do: {k, func.(v)}

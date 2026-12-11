@@ -27,6 +27,12 @@ defmodule ValueFlows.AgreementBundle do
     |> Changeset.change(creator_id: creator.id)
   end
 
+  def update_changeset(%__MODULE__{} = bundle, attrs) do
+    bundle
+    |> Changeset.cast(attrs, @cast)
+    |> Changeset.validate_required([:name])
+  end
+
   @behaviour Bonfire.Common.SchemaModule
   @impl true
   def context_module(), do: ValueFlows.AgreementBundles

@@ -17,6 +17,11 @@ defmodule ValueFlows.Claim.Claims do
 
   def many(filters \\ []), do: {:ok, repo().many(Queries.query(Claim, filters))}
 
+  @doc "The newest claims the user may see that were triggered by an event (such as by a value calculation), at most `limit`, in one query."
+  def triggered(user, limit) when is_integer(limit) do
+    many([:default, :triggered, creator: user, order: :newest, limit: limit])
+  end
+
   def preload_all(%Claim{} = claim) do
     # shouldn't fail
     {:ok, claim} = one(id: claim.id, preload: :all)

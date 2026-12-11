@@ -125,6 +125,36 @@ defmodule ValueFlows.Knowledge.ResourceSpecification.GraphQLTest do
       assert spec["image"] |> String.split_at(-4) |> elem(1) == ".png"
     end
 
+    test "creates a new resource specification with an imageList, read back in creation order" do
+      user = fake_agent!()
+      [first, second] = urls = unique_image_urls(2)
+
+      q = create_resource_specification_mutation(fields: [:image_list])
+
+      vars = %{
+        resource_specification: resource_specification_input(%{"imageList" => urls})
+      }
+
+      assert spec =
+               grumble_post_key(q, user_conn(user), :create_resource_specification, vars)[
+                 "resourceSpecification"
+               ]
+
+      assert [^first, ^second] = spec["imageList"]
+    end
+
+    test "a resource specification with no imageList reads an empty list" do
+      user = fake_agent!()
+      spec = fake_resource_specification!(user)
+
+      q = resource_specification_query(fields: [:image_list])
+
+      assert fetched =
+               grumble_post_key(q, user_conn(user), :resource_specification, %{id: spec.id})
+
+      assert fetched["imageList"] == []
+    end
+
     # test "create a new resource specification with a scope" do
     #   user = fake_agent!()
     #   parent = fake_agent!()
@@ -155,6 +185,29 @@ defmodule ValueFlows.Knowledge.ResourceSpecification.GraphQLTest do
                ]
 
       assert_resource_specification(spec)
+    end
+
+    test "an update replaces the imageList, and leaves it when not given" do
+      user = fake_agent!()
+      conn = user_conn(user)
+      [first, second] = unique_image_urls(2)
+      [third] = unique_image_urls(1)
+      spec = fake_resource_specification!(user)
+
+      q = update_resource_specification_mutation(fields: [:image_list])
+
+      update = fn attrs ->
+        grumble_post_key(
+          q,
+          conn,
+          :update_resource_specification,
+          %{resource_specification: resource_specification_input(Map.put(attrs, "id", spec.id))}
+        )["resourceSpecification"]
+      end
+
+      assert %{"imageList" => [^first, ^second]} = update.(%{"imageList" => [first, second]})
+      assert %{"imageList" => [^third]} = update.(%{"imageList" => [third]})
+      assert %{"imageList" => [^third]} = update.(%{})
     end
 
     test "fail if has been deleted" do

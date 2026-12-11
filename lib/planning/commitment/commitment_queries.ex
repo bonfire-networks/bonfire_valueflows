@@ -140,6 +140,18 @@ defmodule ValueFlows.Planning.Commitment.Queries do
   def filter(q, {:reciprocal_clause_of_id, id}) when is_binary(id),
     do: where(q, [commitment: c], c.reciprocal_clause_of_id == ^id)
 
+  def filter(q, {:planned_within_id, id}) when is_binary(id),
+    do: where(q, [commitment: c], c.planned_within_id == ^id)
+
+  def filter(q, {:independent_demand_of_id, id}) when is_binary(id),
+    do: where(q, [commitment: c], c.independent_demand_of_id == ^id)
+
+  def filter(q, {:planned_within_id, ids}) when is_list(ids),
+    do: where(q, [commitment: c], c.planned_within_id in ^ids)
+
+  def filter(q, {:independent_demand_of_id, ids}) when is_list(ids),
+    do: where(q, [commitment: c], c.independent_demand_of_id in ^ids)
+
   def filter(q, {:action_id, ids}) when is_list(ids),
     do: where(q, [commitment: c], c.action_id in ^ids)
 

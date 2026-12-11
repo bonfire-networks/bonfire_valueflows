@@ -71,7 +71,7 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
   @plumbing_suffix ~r/(Connection|Edge|Response|FilterParams|SearchParams|OrderBy)$/
 
   # Spec classes left out of vf-graphql for now, with all their fields and the fields that point to them: no Bonfire use yet, and they can follow in a later release.
-  @deferred_classes ~w(Recipe EcologicalAgent)
+  @deferred_classes ~w(EcologicalAgent)
 
   # Spec fields typed `[String]` only because LinkML cannot express their union ranges.
   @union_range_fields ~w(hasInput hasOutput planIncludes)

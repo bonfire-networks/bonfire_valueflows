@@ -63,6 +63,7 @@ defmodule ValueFlows.Knowledge.ResourceSpecification.ResourceSpecifications do
       with {:ok, item} <-
              repo().insert(ResourceSpecification.create_changeset(creator, attrs)),
            item <- %{item | creator: creator},
+           {:ok, _} <- ValueFlows.Util.put_image_list(creator, item, attrs),
            {:ok, item} <- ValueFlows.Util.try_tag_thing(creator, item, attrs),
            {:ok, _activity} <- ValueFlows.Util.publish(creator, :define, item, attrs: attrs) do
         indexing_object_format(item) |> ValueFlows.Util.index_for_search(creator)
@@ -97,12 +98,14 @@ defmodule ValueFlows.Knowledge.ResourceSpecification.ResourceSpecifications do
 
       with {:ok, resource_spec} <-
              repo().update(ResourceSpecification.update_changeset(resource_spec, attrs)),
+           {:ok, _} <-
+             ValueFlows.Util.put_image_list(opts[:current_user], resource_spec, attrs),
            {:ok, resource_spec} <-
              ValueFlows.Util.try_tag_thing(
                opts[:current_user],
                resource_spec,
                attrs,
-               Keyword.take(opts, [:skip_boundary_check])
+               Keyword.take(opts, [:skip_boundary_check]) ++ [replace: true]
              ) do
         ValueFlows.Util.publish(resource_spec, :update)
 
