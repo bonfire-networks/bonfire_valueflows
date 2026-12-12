@@ -135,6 +135,12 @@ defmodule ValueFlows.EconomicResource.TrackTraceGraphQLTest do
 
       unit = maybe_fake_unit(alice)
 
+      # alice reads bob's resource, so it needs a public boundary (resources are private by default)
+      Process.put(
+        [:bonfire_valueflows, ValueFlows.EconomicResource, :default_boundary_preset],
+        "public"
+      )
+
       resource = fake_economic_resource!(bob, %{}, unit)
 
       _input_events =
