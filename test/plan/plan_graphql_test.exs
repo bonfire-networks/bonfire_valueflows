@@ -246,7 +246,7 @@ defmodule ValueFlows.Plan.GraphQLTest do
       user = fake_agent!()
       other = fake_agent!()
       plan = create_plan(user)
-      process = fake_process!(user, %{planned_within: plan.id})
+      process = fake_process!(user, %{planned_within: plan.id, to_boundaries: "public"})
 
       assert %{"data" => %{"process" => %{"plannedWithin" => nil}}} =
                gql_post_200(user_conn(other), %{
@@ -284,6 +284,138 @@ defmodule ValueFlows.Plan.GraphQLTest do
 
       assert %{"errors" => [_ | _]} =
                gql_post_200(conn, %{query: "query test { plans(limit: 1) { id } }"})
+    end
+  end
+
+  describe "planIncludes" do
+    @includes_query """
+    query test($first: Int) {
+      plans(first: $first) {
+        edges {
+          node {
+            id
+            planIncludes { __typename ... on Process { id } ... on Commitment { id } ... on Intent { id } }
+            processes { id }
+            nonProcessCommitments { id }
+            intents { id }
+          }
+        }
+      }
+    }
+    """
+
+    defp includes_nodes(conn, first) do
+      assert %{"data" => %{"plans" => %{"edges" => edges}}} =
+               gql_post_200(conn, %{query: @includes_query, variables: %{first: first}})
+
+      Map.new(edges, fn %{"node" => node} -> {node["id"], node} end)
+    end
+
+    test "gives each plan its processes, non-process commitments and intents with their types, as the old fields do, hides another user's private ones, and the queries do not grow with the plans" do
+      user = fake_agent!()
+      other = fake_agent!()
+
+      plans =
+        for _ <- 1..3 do
+          plan = create_plan(user, %{to_boundaries: "public"})
+
+          %{
+            plan: plan,
+            process: fake_process!(user, %{planned_within: plan.id, to_boundaries: "public"}),
+            commitment:
+              fake_commitment!(user, %{planned_within: plan.id, to_boundaries: "public"}),
+            intent: fake_intent!(user, %{planned_within: plan.id, to_boundaries: "public"})
+          }
+        end
+
+      # control: private members of the first plan stay out for another user
+      first = hd(plans).plan
+      hidden_process = fake_process!(user, %{planned_within: first.id, to_boundaries: "private"})
+
+      hidden_commitment =
+        fake_commitment!(user, %{planned_within: first.id, to_boundaries: "private"})
+
+      hidden_intent = fake_intent!(user, %{planned_within: first.id, to_boundaries: "private"})
+
+      # a plan with several members of one kind lists them all
+      extra = fake_process!(user, %{planned_within: first.id, to_boundaries: "public"})
+
+      conn = user_conn(other)
+      {nodes, many} = Bonfire.Common.Testing.count_queries(fn -> includes_nodes(conn, 3) end)
+
+      for %{plan: plan, process: process, commitment: commitment, intent: intent} <- plans do
+        node = nodes[plan.id]
+
+        assert Enum.sort(Enum.map(node["planIncludes"], &{&1["__typename"], &1["id"]})) ==
+                 Enum.sort(
+                   [
+                     {"Process", process.id},
+                     {"Commitment", commitment.id},
+                     {"Intent", intent.id}
+                   ] ++ if(plan.id == first.id, do: [{"Process", extra.id}], else: [])
+                 )
+
+        assert gql_ids(node["planIncludes"]) ==
+                 gql_ids(node["processes"] ++ node["nonProcessCommitments"] ++ node["intents"])
+      end
+
+      shown = Enum.flat_map(Map.values(nodes), &gql_ids(&1["planIncludes"]))
+
+      for hidden <- [hidden_process, hidden_commitment, hidden_intent] do
+        refute hidden.id in shown
+      end
+
+      {_, one} = Bonfire.Common.Testing.count_queries(fn -> includes_nodes(conn, 1) end)
+      assert many == one, "3 plans took #{many} queries, 1 plan took #{one}"
+    end
+  end
+
+  describe "hasIndependentDemand" do
+    @spec_demand_edges """
+    query test($first: Int) {
+      plans(first: $first) {
+        edges { node { id hasIndependentDemand { id } independentDemands { id } } }
+      }
+    }
+    """
+
+    defp spec_demand_nodes(conn, first) do
+      assert %{"data" => %{"plans" => %{"edges" => edges}}} =
+               gql_post_200(conn, %{query: @spec_demand_edges, variables: %{first: first}})
+
+      Map.new(edges, fn %{"node" => node} -> {node["id"], node} end)
+    end
+
+    test "gives each plan its independent demands as independentDemands does, hides another user's private demand, and the queries do not grow with the plans" do
+      user = fake_agent!()
+      other = fake_agent!()
+
+      plans =
+        for _ <- 1..3 do
+          plan = create_plan(user, %{to_boundaries: "public"})
+
+          %{
+            plan: plan,
+            demand:
+              fake_commitment!(user, %{independent_demand_of: plan.id, to_boundaries: "public"})
+          }
+        end
+
+      # control: a private demand on the first plan stays out for another user
+      hidden = fake_commitment!(user, %{independent_demand_of: hd(plans).plan.id})
+
+      conn = user_conn(other)
+      {nodes, many} = Bonfire.Common.Testing.count_queries(fn -> spec_demand_nodes(conn, 3) end)
+
+      for %{plan: plan, demand: demand} <- plans do
+        node = nodes[plan.id]
+        assert gql_ids(node["hasIndependentDemand"]) == [demand.id]
+        assert gql_ids(node["hasIndependentDemand"]) == gql_ids(node["independentDemands"])
+        refute hidden.id in gql_ids(node["hasIndependentDemand"])
+      end
+
+      {_, one} = Bonfire.Common.Testing.count_queries(fn -> spec_demand_nodes(conn, 1) end)
+      assert many == one, "3 plans took #{many} queries, 1 plan took #{one}"
     end
   end
 

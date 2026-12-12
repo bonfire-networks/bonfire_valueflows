@@ -207,14 +207,10 @@ defmodule ValueFlows.Process.Queries do
   end
 
   def filter(q, {:tag_ids, ids}) when is_list(ids) do
-    q
-    |> preload(:tags)
-    |> join_to(:tags)
-    |> group_by([process: c], c.id)
-    |> having(
-      [process: c, tags: t],
-      fragment("? <@ array_agg(?)", type(^ids, {:array, Needle.ULID}), t.id)
-    )
+    # tagged with all of the tags: one EXISTS per tag
+    Enum.reduce(ids, q, fn id, q ->
+      where(q, exists(Bonfire.Tag.Queries.tagged_with([id], [], :process, :id)))
+    end)
   end
 
   def filter(q, {:tag_ids, id}) when is_binary(id) do

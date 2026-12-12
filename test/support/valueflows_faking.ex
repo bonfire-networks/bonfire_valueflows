@@ -432,15 +432,16 @@ defmodule ValueFlows.Test.Faking do
     gen_query(:id, &person_subquery/1, options)
   end
 
-  def people_subquery(options \\ []) do
-    fields = Keyword.get(options, :fields, [])
-    fields = fields ++ person_fields(fields)
-    field(:people, [{:fields, fields} | options])
-  end
-
-  def people_query(options \\ []) do
-    gen_query(&people_subquery/1, options)
-  end
+  # removed: `people` is a Relay connection now, which `connection_query("people", ...)` / `fetch_connection/5` query; this helper built the old list shape
+  # def people_subquery(options \\ []) do
+  #   fields = Keyword.get(options, :fields, [])
+  #   fields = fields ++ person_fields(fields)
+  #   field(:people, [{:fields, fields} | options])
+  # end
+  #
+  # def people_query(options \\ []) do
+  #   gen_query(&people_subquery/1, options)
+  # end
 
   def action_fields(extra \\ []) do
     extra ++

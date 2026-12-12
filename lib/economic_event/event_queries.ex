@@ -232,14 +232,10 @@ defmodule ValueFlows.EconomicEvent.Queries do
   end
 
   def filter(q, {:tag_ids, ids}) when is_list(ids) do
-    q
-    |> preload(:tags)
-    |> join_to(:tags)
-    |> group_by([event: c], c.id)
-    |> having(
-      [event: c, tags: t],
-      fragment("? <@ array_agg(?)", type(^ids, {:array, Needle.ULID}), t.id)
-    )
+    # tagged with all of the tags: one EXISTS per tag
+    Enum.reduce(ids, q, fn id, q ->
+      where(q, exists(Bonfire.Tag.Queries.tagged_with([id], [], :event, :id)))
+    end)
   end
 
   def filter(q, {:tag_ids, id}) when is_binary(id) do
@@ -292,6 +288,14 @@ defmodule ValueFlows.EconomicEvent.Queries do
 
   def filter(q, {:input_of_id, id}) when is_binary(id) do
     where(q, [event: c], c.input_of_id == ^id)
+  end
+
+  def filter(q, {:input_of_id, ids}) when is_list(ids) do
+    where(q, [event: c], c.input_of_id in ^ids)
+  end
+
+  def filter(q, {:output_of_id, ids}) when is_list(ids) do
+    where(q, [event: c], c.output_of_id in ^ids)
   end
 
   # the events that fulfill no commitment

@@ -9,7 +9,7 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
       only: [
         scope_edge: 3,
         current_location_edge: 3,
-        at_location_edge: 3,
+        # at_location_edge: 3,
         tags_edges: 3
       ]
 
@@ -63,6 +63,15 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
         ],
         accounting_scope: [
           resolve_type: &__MODULE__.resolve_context_type/2
+        ],
+        has_input_range: [
+          resolve_type: &__MODULE__.flow_range_resolve_type/2
+        ],
+        has_output_range: [
+          resolve_type: &__MODULE__.flow_range_resolve_type/2
+        ],
+        plan_includes_range: [
+          resolve_type: &__MODULE__.flow_range_resolve_type/2
         ],
         event_or_commitment: [
           resolve_type: &ValueFlows.Planning.Satisfies.GraphQL.event_or_commitment_resolve_type/2
@@ -149,9 +158,10 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           action: [
             resolve: &ValueFlows.Knowledge.Action.GraphQL.action_edge/3
           ],
-          at_location: [
-            resolve: &at_location_edge/3
-          ],
+          # TODO: `atLocation` is out of the SDL until ValueFlows confirms it keeps it
+          # at_location: [
+          #   resolve: &at_location_edge/3
+          # ],
           in_scope_of: [
             resolve: &scope_edge/3
           ],
@@ -247,6 +257,12 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           ],
           independent_demands: [
             resolve: &ValueFlows.Plan.GraphQL.independent_demands_edge/3
+          ],
+          has_independent_demand: [
+            resolve: &ValueFlows.Plan.GraphQL.independent_demands_edge/3
+          ],
+          plan_includes: [
+            resolve: &ValueFlows.Plan.GraphQL.plan_includes_edge/3
           ]
         },
         recipe: %{
@@ -357,9 +373,10 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           in_scope_of: [
             resolve: &scope_edge/3
           ],
-          at_location: [
-            resolve: &at_location_edge/3
-          ],
+          # TODO: `atLocation` is out of the SDL until ValueFlows confirms it keeps it
+          # at_location: [
+          #   resolve: &at_location_edge/3
+          # ],
           tags: [
             resolve: &tags_edges/3
           ],
@@ -463,9 +480,10 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           resource_classified_as: [
             resolve: &fetch_classifications_edge/3
           ],
-          at_location: [
-            resolve: &at_location_edge/3
-          ],
+          # TODO: `atLocation` is out of the SDL until ValueFlows confirms it keeps it
+          # at_location: [
+          #   resolve: &at_location_edge/3
+          # ],
           to_location: [
             resolve: &ValueFlows.EconomicEvent.GraphQL.fetch_to_location_edge/3
           ],
@@ -604,6 +622,12 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           observed_outputs: [
             resolve: &ValueFlows.Process.GraphQL.observed_outputs/3
           ],
+          has_input: [
+            resolve: &ValueFlows.Process.GraphQL.has_input/3
+          ],
+          has_output: [
+            resolve: &ValueFlows.Process.GraphQL.has_output/3
+          ],
           unplanned_inputs: [
             resolve: &ValueFlows.Process.GraphQL.unplanned_inputs/3
           ],
@@ -679,7 +703,7 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
         value_flows_query: %{
           # Agents:
           agents: [
-            resolve: &ValueFlows.Agent.GraphQL.all_agents/2
+            resolve: &ValueFlows.Agent.GraphQL.agents_connection/2
           ],
           # agents_pages: [
           #   resolve: &ValueFlows.Agent.GraphQL.agents/2
@@ -694,20 +718,22 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
             resolve: &ValueFlows.Agent.GraphQL.person/2
           ],
           people: [
-            resolve: &ValueFlows.Agent.GraphQL.all_people/2
+            resolve: &ValueFlows.Agent.GraphQL.people_connection/2
           ],
-          people_pages: [
-            resolve: &ValueFlows.Agent.GraphQL.people/2
-          ],
+          # TODO: removed with the `peoplePages` field, which the `people` connection replaces
+          # people_pages: [
+          #   resolve: &ValueFlows.Agent.GraphQL.people/2
+          # ],
           organization: [
             resolve: &ValueFlows.Agent.GraphQL.organization/2
           ],
           organizations: [
-            resolve: &ValueFlows.Agent.GraphQL.all_organizations/2
+            resolve: &ValueFlows.Agent.GraphQL.organizations_connection/2
           ],
-          organizations_pages: [
-            resolve: &ValueFlows.Agent.GraphQL.organizations/2
-          ],
+          # TODO: removed with the `organizationsPages` field, which the `organizations` connection replaces
+          # organizations_pages: [
+          #   resolve: &ValueFlows.Agent.GraphQL.organizations/2
+          # ],
 
           # Claim
           claim: [
@@ -1149,6 +1175,12 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           |> Map.get(:agent_type)
       end
     end
+
+    def flow_range_resolve_type(%ValueFlows.EconomicEvent{}, _), do: :economic_event
+    def flow_range_resolve_type(%ValueFlows.Planning.Commitment{}, _), do: :commitment
+    def flow_range_resolve_type(%ValueFlows.Planning.Intent{}, _), do: :intent
+    def flow_range_resolve_type(%ValueFlows.Process{}, _), do: :process
+    def flow_range_resolve_type(_, _), do: nil
 
     def production_flow_item_resolve_type(%ValueFlows.EconomicEvent{}, _),
       do: :economic_event

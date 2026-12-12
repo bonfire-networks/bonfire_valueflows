@@ -183,14 +183,10 @@ defmodule ValueFlows.Planning.Commitment.Queries do
   end
 
   def filter(q, {:tag_ids, ids}) when is_list(ids) do
-    q
-    |> preload(:tags)
-    |> join_to(:tags)
-    |> group_by([commitment: c], c.id)
-    |> having(
-      [commitment: c, tags: t],
-      fragment("? <@ array_agg(?)", type(^ids, {:array, Needle.ULID}), t.id)
-    )
+    # tagged with all of the tags: one EXISTS per tag
+    Enum.reduce(ids, q, fn id, q ->
+      where(q, exists(Bonfire.Tag.Queries.tagged_with([id], [], :commitment, :id)))
+    end)
   end
 
   def filter(q, {:tag_ids, tag_id}) when is_binary(tag_id),
@@ -204,6 +200,12 @@ defmodule ValueFlows.Planning.Commitment.Queries do
 
   def filter(q, {:input_of_id, id}) when is_binary(id),
     do: where(q, [commitment: c], c.input_of_id == ^id)
+
+  def filter(q, {:input_of_id, ids}) when is_list(ids),
+    do: where(q, [commitment: c], c.input_of_id in ^ids)
+
+  def filter(q, {:output_of_id, ids}) when is_list(ids),
+    do: where(q, [commitment: c], c.output_of_id in ^ids)
 
   def filter(q, {:stage_id, id}) when is_binary(id),
     do: where(q, [commitment: c], c.stage_id == ^id)

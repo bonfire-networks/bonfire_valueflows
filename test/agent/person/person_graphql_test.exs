@@ -1,7 +1,7 @@
 defmodule Valueflows.Agent.Person.GraphQLTest do
   use Bonfire.ValueFlows.DataCase, async: true
 
-  # import Bonfire.Common.Simulation
+  import Bonfire.Common.Simulation, only: [some: 2]
 
   # import Bonfire.API.GraphQL.Test.GraphQLAssertions
 
@@ -125,19 +125,111 @@ defmodule Valueflows.Agent.Person.GraphQLTest do
     end
   end
 
-  describe "persons" do
-    # TODO: the `canonicalUrl` edge (`Bonfire.API.GraphQL.CommonResolver.canonical_url_edge/3`) needs each listed user's `character.peered`, which `Bonfire.Me.Users.list/1` does not load; re-enable with the GraphQL API work
-    @tag :skip
-    test "fetches all" do
-      user = fake_agent!()
-      people = ValueFlows.Agent.People.people(user)
-      num_people = Enum.count(people)
+  describe "people and organizations connections" do
+    defp fake_org!(user) do
+      Bonfire.Me.Fake.fake_user!(Bonfire.Me.Fake.fake_account!(), %{},
+        shared_user_label: "Some org",
+        current_user: user
+      )
+    end
 
-      q = people_query()
+    test "people fetches all of them, with their canonicalUrl" do
+      user = fake_agent!()
+      others = some(3, fn -> fake_agent!() end)
+      _org = fake_org!(user)
+
+      connection =
+        fetch_connection(
+          user_conn(user),
+          "people",
+          %{first: 20},
+          "__typename id name canonicalUrl"
+        )
+
+      assert Enum.sort(connection_node_ids(connection)) ==
+               Enum.sort(Enum.map([user | others], & &1.id))
+
+      assert Enum.all?(connection["edges"], &(&1["node"]["__typename"] == "Person"))
+
+      assert Enum.all?(connection["edges"], &is_binary(&1["node"]["canonicalUrl"])),
+             "the canonicalUrl of each listed person is resolved"
+    end
+
+    test "people pages with first, after and totalCount" do
+      user = fake_agent!()
+      others = some(4, fn -> fake_agent!() end)
       conn = user_conn(user)
 
-      assert fetched = grumble_post_key(q, conn, :people, %{})
-      assert num_people == Enum.count(fetched)
+      assert_connection_paging(conn, "people", Enum.map([user | others], & &1.id))
+    end
+
+    test "people leaves out the organizations, and organizations lists only them" do
+      user = fake_agent!()
+      org = fake_org!(user)
+      conn = user_conn(user)
+
+      people_ids = connection_node_ids(fetch_connection(conn, "people", %{first: 20}))
+      org_ids = connection_node_ids(fetch_connection(conn, "organizations", %{first: 20}))
+
+      assert user.id in people_ids, "control: the person is listed"
+      assert org.id in org_ids, "control: the organization is listed"
+      refute org.id in people_ids
+      refute user.id in org_ids
+      assert Enum.all?(org_ids, &(&1 == org.id))
+    end
+
+    test "organizations pages with first, after and totalCount" do
+      user = fake_agent!()
+      orgs = some(4, fn -> fake_org!(user) end)
+
+      assert_connection_paging(user_conn(user), "organizations", Enum.map(orgs, & &1.id))
+    end
+
+    test "agents lists both people and organizations, each resolving its own type, with a canonicalUrl" do
+      user = fake_agent!()
+      org = fake_org!(user)
+
+      connection =
+        fetch_connection(
+          user_conn(user),
+          "agents",
+          %{first: 20},
+          "__typename id canonicalUrl"
+        )
+
+      types = Map.new(connection["edges"], &{&1["node"]["id"], &1["node"]["__typename"]})
+      assert types[user.id] == "Person"
+      assert types[org.id] == "Organization"
+
+      assert Enum.all?(connection["edges"], &is_binary(&1["node"]["canonicalUrl"])),
+             "the canonicalUrl of each listed agent is resolved"
+    end
+
+    test "agents pages with first, after and totalCount" do
+      user = fake_agent!()
+      people = some(3, fn -> fake_agent!() end)
+      orgs = some(2, fn -> fake_org!(user) end)
+
+      assert_connection_paging(
+        user_conn(user),
+        "agents",
+        Enum.map([user | people] ++ orgs, & &1.id)
+      )
+    end
+
+    test "the old agents list is gone: the field is a connection" do
+      conn = user_conn(fake_agent!())
+
+      assert %{"data" => %{"agents" => %{"edges" => _, "pageInfo" => _}}} =
+               Bonfire.ValueFlows.Test.ConnHelpers.gql_post_200(conn, %{
+                 query: "{ agents(first: 1) { edges { node { id } } pageInfo { hasNextPage } } }"
+               })
+    end
+
+    test "the old peoplePages and organizationsPages fields are gone" do
+      conn = user_conn(fake_agent!())
+      assert_old_field_gone(conn, "people", "peoplePages")
+      assert_old_field_gone(conn, "organizations", "organizationsPages")
     end
   end
 end

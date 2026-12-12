@@ -6,12 +6,12 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
 
   Rules for Bonfire's SDL versus vf-graphql:
   - A type or field in both must match: type, nullability, list-ness, argument names and types, input fields and enum values.
-  - In Bonfire only: allowed when the line(s) directly above the field or type (skipping its description) hold a `# Bonfire-only` comment. A marked field may also carry extra arguments.
+  - In Bonfire only: allowed when the line(s) directly above the field or type (skipping its description) hold a `# Bonfire-only` comment (Bonfire's own addition) or a `# vf-graphql-only` comment (in vf-graphql, never in the spec). A marked field may also carry extra arguments. The test output reports the two counts separately.
   - In vf-graphql only: allowed when a `# TODO: Type.field` comment sits inside that type, or `# TODO: Type` anywhere in the Bonfire SDL files for a whole type.
   - Types that vf-graphql does not define are out of scope. The root `Query` and `Mutation` fields are compared, but Bonfire-only root fields never fail.
 
   Rules for a side (Bonfire, then vf-graphql) versus the spec GraphQL, for the spec's object types and their fields only:
-  - (A) a side type or field with no spec counterpart, for types the spec has. A side type the spec lacks is listed by name once. On the Bonfire side a `# Bonfire-only` marker allows it.
+  - (A) a side type or field with no spec counterpart, for types the spec has. A side type the spec lacks is listed by name once. On the Bonfire side a `# Bonfire-only` or `# vf-graphql-only` marker allows it, and so does a listing in `@spec_query_names`, the query names of the spec's query-naming page, or in `@spec_union_types`, the union ranges the vocabulary names.
   - (B) a spec field or type missing on the side. On the Bonfire side a `# TODO: Type.field` (or `# TODO: Type`) marker allows it.
   - (C) a shape mismatch: scalar or object type, single versus list, or a spec `!` the side lacks. List items' non-null-ness is ignored.
   - Stricter than the spec: the side has `!` where the spec has none. Reported, but does not fail on its own.
@@ -61,6 +61,7 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
   }
 
   @bonfire_marker ~r/^\s*#\s*Bonfire-only/
+  @vf_graphql_marker ~r/^\s*#\s*vf-graphql-only/
   @todo_marker ~r/^\s*#\s*TODO:\s*([A-Za-z_]\w*)(?:\.(\w+))?/
 
   # API plumbing the spec does not model.
@@ -75,6 +76,26 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
 
   # Spec fields typed `[String]` only because LinkML cannot express their union ranges.
   @union_range_fields ~w(hasInput hasOutput planIncludes)
+
+  # Fields the spec's query-naming page lists as inverse or other queries, though the vocabulary has no property for them. They count as spec names, so they need no marker.
+  # Source: valueflows-website/specification/inverses/index.html, lines 2241-2426 (Agent 2243-2261, Process 2273-2282, EconomicEvent 2294-2295, EconomicResource 2315-2316, Intent 2343, Commitment 2368 and 2372, Claim 2382, ResourceSpecification 2408, ProcessSpecification 2425-2426).
+  @agent_query_names ~w(economicEvents commitments intents plans proposals processes inventoriedEconomicResources)
+  @spec_query_names %{
+    "Agent" => @agent_query_names,
+    "Person" => @agent_query_names,
+    "Organization" => @agent_query_names,
+    "Process" => ~w(unplannedInputs unplannedOutputs workingAgents previous next),
+    "EconomicEvent" => ~w(previous next),
+    "EconomicResource" => ~w(previous next),
+    "Intent" => ~w(satisfiedBy),
+    "Commitment" => ~w(fulfilledBy involvedAgents),
+    "Claim" => ~w(settledBy),
+    "ResourceSpecification" => ~w(conformingResources),
+    "ProcessSpecification" => ~w(resourcesCurrentlyAtStage commitmentsRequiringStage)
+  }
+
+  # The union types of the spec's union ranges. The vocabulary names them as classes (VF-Release-1-0-0/all_vf.TTL, `vf:HasInputRange` line 253, `vf:HasOutputRange` line 258, `vf:PlanIncludesRange` line 303), but LinkML only has `any_of` lists, so the generated GraphQL has none.
+  @spec_union_types ~w(HasInputRange HasOutputRange PlanIncludesRange)
 
   # GraphQL scalars that carry a spec `String`.
   @string_scalars ~w(String ID URI DateTime Decimal Float Int)
@@ -103,7 +124,14 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
 
       result = compare_spec(:bonfire, bonfire, spec)
 
-      if failing?(result), do: flunk(format_spec_failures("Bonfire", result))
+      IO.puts("Bonfire SDL: " <> format_marker_counts(marker_counts(bonfire)))
+
+      if failing?(result),
+        do:
+          flunk(
+            format_spec_failures("Bonfire", result) <>
+              "\n\n" <> format_marker_counts(marker_counts(bonfire))
+          )
     end
   end
 
@@ -166,10 +194,12 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
 
           members =
             Map.new(d.members, fn m ->
-              {m.name, Map.merge(m, %{file: file, marked?: marked?(lines, m.line)})}
+              marker = marker(lines, m.line)
+              {m.name, Map.merge(m, %{file: file, marker: marker, marked?: marker != nil})}
             end)
 
-          this_def = %{file: file, line: d.line, marked?: marked?(lines, d.line)}
+          marker = marker(lines, d.line)
+          this_def = %{file: file, line: d.line, marker: marker, marked?: marker != nil}
 
           Map.update(
             types,
@@ -278,11 +308,32 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
 
   # ---- markers read from the raw lines
 
-  defp marked?(lines, line) do
-    lines
-    |> comments_above(line - 2, [])
-    |> Enum.any?(&Regex.match?(@bonfire_marker, &1))
+  # :bonfire, :vf_graphql, or nil when no marker comment sits directly above the line.
+  defp marker(lines, line) do
+    comments = comments_above(lines, line - 2, [])
+
+    cond do
+      Enum.any?(comments, &Regex.match?(@bonfire_marker, &1)) -> :bonfire
+      Enum.any?(comments, &Regex.match?(@vf_graphql_marker, &1)) -> :vf_graphql
+      true -> nil
+    end
   end
+
+  # How many types and fields of the SDL carry each marker.
+  defp marker_counts(sdl) do
+    markers =
+      Enum.flat_map(Map.values(sdl.types), fn t ->
+        Enum.map(t.defs, & &1.marker) ++ Enum.map(Map.values(t.members), & &1.marker)
+      end)
+
+    %{
+      bonfire: Enum.count(markers, &(&1 == :bonfire)),
+      vf_graphql: Enum.count(markers, &(&1 == :vf_graphql))
+    }
+  end
+
+  defp format_marker_counts(%{bonfire: b, vf_graphql: v}),
+    do: "marked Bonfire-only: #{b}, marked vf-graphql-only: #{v}"
 
   # Walks up from the 0-based index `i`, collecting comment lines and stepping over descriptions.
   defp comments_above(_lines, i, acc) when i < 0, do: acc
@@ -523,6 +574,7 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
           t.kind in [:type, :interface, :union, :enum],
           not plumbing_type?(name),
           not Map.has_key?(spec.types, name),
+          name not in @spec_union_types,
           not (side_name == :bonfire and Enum.any?(t.defs, & &1.marked?)) do
         %{
           key: name,
@@ -592,6 +644,7 @@ defmodule Bonfire.ValueFlows.VfGraphqlSchemaAlignmentTest do
           fname not in @plumbing_fields,
           not Map.has_key?(st.members, fname),
           not type_marked?,
+          fname not in Map.get(@spec_query_names, tname, []),
           not (side_name == :bonfire and m.marked?) do
         %{
           key: "#{tname}.#{fname}",

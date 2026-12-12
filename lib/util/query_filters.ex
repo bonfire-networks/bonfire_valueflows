@@ -55,7 +55,7 @@ defmodule ValueFlows.Util.QueryFilters do
 
   # the classification URIs are stored as tags; if none of them is a known tag nothing can match, and an empty `tag_ids` would match everything
   defp classification_filter(uris, user) when is_list(uris) do
-    case uris |> Util.maybe_classification_id(user) |> Enum.reject(&is_nil/1) do
+    case user |> Util.maybe_classification_id(uris) |> Enum.reject(&is_nil/1) do
       [] -> [id: []]
       ids -> [tag_ids: ids]
     end

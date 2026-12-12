@@ -130,7 +130,7 @@ defmodule ValueFlows.EconomicEvent.EventsResourcesGraphQLTest do
       assert resource["conformsTo"]["id"] == resource_conforms_to.id
     end
 
-    # an event sets the new resource's location (`atLocation`, `toLocation`) and its specification (`resourceConformsTo`) itself
+    # an event sets the new resource's location (`toLocation`) and its specification (`resourceConformsTo`) itself
     for field <- ["currentLocation", "conformsTo"] do
       test "newInventoriedResource refuses #{field}, which is not an input field" do
         user = fake_agent!()

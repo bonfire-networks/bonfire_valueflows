@@ -5,13 +5,13 @@ defmodule ValueFlows.Agent.Agents do
   use Bonfire.Common.Utils
   import Bonfire.Common.Config, only: [repo: 0]
 
-  # TODO - change approach to allow pagination
-  def agents(signed_in_user) do
-    orgs = ValueFlows.Agent.Organizations.organizations(signed_in_user)
-    people = ValueFlows.Agent.People.people(signed_in_user)
-
-    orgs ++ people
-  end
+  # TODO: removed with the `agents` list; the `agents` Relay connection pages from `Bonfire.Me.Users` in SQL instead (`ValueFlows.Agent.GraphQL.agents_connection/2`)
+  # def agents(signed_in_user) do
+  #   orgs = ValueFlows.Agent.Organizations.organizations(signed_in_user)
+  #   people = ValueFlows.Agent.People.people(signed_in_user)
+  #
+  #   orgs ++ people
+  # end
 
   # FIXME - this works but isn't elegant
   def agent(id, signed_in_user) do

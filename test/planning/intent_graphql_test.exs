@@ -61,7 +61,8 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
 
       assert_intent(intent_queried)
       assert_proposal(hd(intent_queried["publishedIn"]))
-      assert_geolocation(intent_queried["atLocation"])
+      # TODO: `atLocation` is out of the SDL until ValueFlows confirms it keeps it
+      # assert_geolocation(intent_queried["atLocation"])
       assert_agent(intent_queried["provider"])
 
       Bonfire.Quantify.Test.Faking.assert_measure(intent_queried["resourceQuantity"])
@@ -425,16 +426,24 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
       assert context["__typename"] == "Person"
     end
 
-    test "creates a new intent with a location" do
-      user = fake_agent!()
-      geo = fake_geolocation!(user)
+    test "an intent has no atLocation field, and its create and update params have no atLocation" do
+      conn = user_conn(fake_agent!())
 
-      q = create_intent_mutation(fields: [at_location: [:id]])
-      conn = user_conn(user)
-      vars = %{intent: intent_input(%{"atLocation" => geo.id})}
-      assert intent = grumble_post_key(q, conn, :create_intent, vars)["intent"]
-      assert_intent(intent)
-      assert intent["atLocation"]["id"] == geo.id
+      # control: `note` is still there
+      for {kind, type} <- [
+            {"fields", "Intent"},
+            {"inputFields", "IntentCreateParams"},
+            {"inputFields", "IntentUpdateParams"}
+          ] do
+        assert %{"data" => %{"__type" => %{^kind => members}}} =
+                 gql_post_200(conn, %{
+                   query: ~s|{ __type(name: "#{type}") { #{kind} { name } } }|
+                 })
+
+        names = Enum.map(members, & &1["name"])
+        assert "note" in names
+        refute "atLocation" in names
+      end
     end
 
     test "creates a new intent with an action" do
@@ -713,26 +722,6 @@ defmodule ValueFlows.Planning.Intent.GraphQLTest do
       assert resp = grumble_post_key(q, conn, :update_intent, vars)["intent"]
       assert [context] = resp["inScopeOf"]
       assert context["__typename"] == "Person"
-    end
-
-    test "updates an existing intent with a location" do
-      user = fake_agent!()
-      geo = fake_geolocation!(user)
-      intent = fake_intent!(user)
-
-      q = update_intent_mutation(fields: [atLocation: [:id]])
-      conn = user_conn(user)
-
-      vars = %{
-        intent:
-          intent_input(%{
-            "id" => intent.id,
-            "atLocation" => geo.id
-          })
-      }
-
-      assert resp = grumble_post_key(q, conn, :update_intent, vars)["intent"]
-      assert resp["atLocation"]["id"] == geo.id
     end
 
     test "updates an existing intent with a url image" do

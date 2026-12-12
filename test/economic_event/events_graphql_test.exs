@@ -374,28 +374,33 @@ defmodule ValueFlows.EconomicEvent.EventsGraphQLTest do
     test "create an economic event with measurements" do
     end
 
-    test "create an economic event with location" do
+    test "an economic event has no atLocation field, and its create params have no atLocation" do
       user = fake_agent!()
-
-      geo = fake_geolocation!(user)
-
-      q = create_economic_event_mutation(fields: [at_location: [:id]])
       conn = user_conn(user)
 
-      vars = %{
-        event:
-          economic_event_input(%{
-            "at_location" => geo.id
-          })
-      }
+      # control: `toLocation` is still there
+      assert %{"data" => %{"__type" => %{"fields" => fields}}} =
+               gql_post_200(conn, %{
+                 query: ~s|{ __type(name: "EconomicEvent") { fields { name } } }|
+               })
 
-      assert event =
-               grumble_post_key(q, conn, :create_economic_event, vars)[
-                 "economicEvent"
-               ]
+      names = Enum.map(fields, & &1["name"])
+      assert "toLocation" in names
+      refute "atLocation" in names
 
-      assert_economic_event(event)
-      assert event["atLocation"]["id"] == geo.id
+      for {type, control} <- [
+            {"EconomicEventCreateParams", "toLocation"},
+            {"EconomicEventUpdateParams", "note"}
+          ] do
+        assert %{"data" => %{"__type" => %{"inputFields" => input_fields}}} =
+                 gql_post_200(conn, %{
+                   query: ~s|{ __type(name: "#{type}") { inputFields { name } } }|
+                 })
+
+        input_names = Enum.map(input_fields, & &1["name"])
+        assert control in input_names
+        refute "atLocation" in input_names
+      end
     end
 
     test "an economic event has no triggeredBy field, and its create params have no triggeredBy" do

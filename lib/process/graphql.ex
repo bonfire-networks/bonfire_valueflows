@@ -7,6 +7,8 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
     alias Bonfire.API.GraphQL
 
     alias Bonfire.API.GraphQL.ResolveField
+    alias Bonfire.API.GraphQL.Fields
+    import Absinthe.Resolution.Helpers, only: [batch: 3]
     alias Bonfire.API.GraphQL.ResolvePages
     alias Bonfire.API.GraphQL.FetchPage
 
@@ -253,15 +255,55 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
           [:unplanned]
         )
 
-    defp process_flows(context, flow_filter, %{id: id}, args, info, extra_filters \\ []) do
-      current_user = GraphQL.current_user(info)
+    @flow_contexts [
+      ValueFlows.Planning.Intent.Intents,
+      ValueFlows.Planning.Commitment.Commitments,
+      ValueFlows.EconomicEvent.EconomicEvents
+    ]
 
-      context.many(
-        [:default, {:user, current_user}, {flow_filter, id}] ++
-          extra_filters ++
-          QueryFilters.from_params(Map.get(args, :filter), current_user)
+    @doc "The intents, commitments and economic events that are inputs of the process. Batched: one query per kind for all the processes of a page."
+    def has_input(process, _, info), do: all_flows(:input_of_id, process, info)
+
+    @doc "The intents, commitments and economic events that are outputs of the process. Batched: one query per kind for all the processes of a page."
+    def has_output(process, _, info), do: all_flows(:output_of_id, process, info)
+
+    defp all_flows(flow_filter, %{id: id}, info) do
+      batch(
+        {__MODULE__, :fetch_all_flows, {flow_filter, GraphQL.current_user(info)}},
+        id,
+        Fields.getter(id, [])
       )
     end
+
+    # processes asking for the same flows with the same filter and user share one batch
+    defp process_flows(context, flow_filter, %{id: id}, args, info, extra_filters \\ []) do
+      batch(
+        {__MODULE__, :fetch_flows,
+         {context, flow_filter, Map.get(args, :filter), extra_filters, GraphQL.current_user(info)}},
+        id,
+        Fields.getter(id, [])
+      )
+    end
+
+    @doc "Fetches the flows of one kind of several processes in one query, grouped by process id."
+    def fetch_flows({context, flow_filter, filter, extra_filters, current_user}, process_ids) do
+      {:ok, flows} =
+        context.many(
+          [:default, {:user, current_user}, {flow_filter, process_ids}] ++
+            extra_filters ++ QueryFilters.from_params(filter, current_user)
+        )
+
+      Fields.new_grouped(flows, &Map.fetch!(&1, flow_filter))
+    end
+
+    @doc "Fetches the flows of every kind of several processes, grouped by process id."
+    def fetch_all_flows({flow_filter, current_user}, process_ids),
+      do:
+        Fields.merge(
+          for context <- @flow_contexts do
+            fetch_flows({context, flow_filter, nil, [], current_user}, process_ids)
+          end
+        )
 
     # TODO: unused since vf-graphql's `observedInputs` and `observedOutputs` (with `filter`) replaced `inputs(action)` and `outputs(action)`; also `intendedInputs(action, filter: IntentSearchParams)` and its Bonfire-only params
     # def intended_inputs(process, %{filter: search_params}, _) do

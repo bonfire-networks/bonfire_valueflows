@@ -108,6 +108,10 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
     def independent_demands_edge(%{id: id}, _, info),
       do: batched_edge(:independent_demands, nil, id, info)
 
+    @doc "The processes, non-process commitments and intents planned within a plan that the current user may read. Batched: one query per kind for all the plans of a page."
+    def plan_includes_edge(%{id: id}, _, info),
+      do: batched_edge(:plan_includes, nil, id, info)
+
     # plans asking for the same edge with the same filter and user share one batch
     defp batched_edge(kind, filter, plan_id, info) do
       batch(
@@ -125,9 +129,20 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
       fields
     end
 
+    defp fetch_edge_fields(:plan_includes, _, current_user, plan_ids),
+      do:
+        {:ok,
+         Fields.merge(
+           for kind <- [:processes, :non_process_commitments, :intents] do
+             {:ok, fields} = fetch_edge_fields(kind, nil, current_user, plan_ids)
+             fields
+           end
+         )}
+
     defp fetch_edge_fields(:processes, filter, current_user, plan_ids),
       do:
-        ValueFlows.Process.Processes.fields(
+        grouped(
+          ValueFlows.Process.Processes,
           & &1.planned_within_id,
           [:default, user: current_user, planned_within_id: plan_ids] ++
             QueryFilters.from_params(filter, current_user)
@@ -135,24 +150,33 @@ if Code.ensure_loaded?(Bonfire.API.GraphQL) do
 
     defp fetch_edge_fields(:non_process_commitments, _, current_user, plan_ids),
       do:
-        ValueFlows.Planning.Commitment.Commitments.fields(
+        grouped(
+          ValueFlows.Planning.Commitment.Commitments,
           & &1.planned_within_id,
           [:default, user: current_user, planned_within_id: plan_ids]
         )
 
     defp fetch_edge_fields(:intents, _, current_user, plan_ids),
       do:
-        ValueFlows.Planning.Intent.Intents.fields(
+        grouped(
+          ValueFlows.Planning.Intent.Intents,
           & &1.planned_within_id,
           [:default, user: current_user, planned_within_id: plan_ids]
         )
 
     defp fetch_edge_fields(:independent_demands, _, current_user, plan_ids),
       do:
-        ValueFlows.Planning.Commitment.Commitments.fields(
+        grouped(
+          ValueFlows.Planning.Commitment.Commitments,
           & &1.independent_demand_of_id,
           [:default, user: current_user, independent_demand_of_id: plan_ids]
         )
+
+    # a plan has many of each, so they are grouped into lists
+    defp grouped(context, group_fn, filters) do
+      {:ok, items} = context.many(filters)
+      {:ok, Fields.new_grouped(items, group_fn)}
+    end
 
     def fetch_plan(info, id) do
       Plans.one(id: id, user: GraphQL.current_user(info))

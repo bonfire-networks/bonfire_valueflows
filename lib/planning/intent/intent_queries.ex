@@ -263,14 +263,10 @@ defmodule ValueFlows.Planning.Intent.Queries do
   end
 
   def filter(q, {:tag_ids, ids}) when is_list(ids) do
-    q
-    |> preload(:tags)
-    |> join_to(:tags)
-    |> group_by([intent: c], c.id)
-    |> having(
-      [intent: c, tags: t],
-      fragment("? <@ array_agg(?)", type(^ids, {:array, Needle.ULID}), t.id)
-    )
+    # tagged with all of the tags: one EXISTS per tag
+    Enum.reduce(ids, q, fn id, q ->
+      where(q, exists(Bonfire.Tag.Queries.tagged_with([id], [], :intent, :id)))
+    end)
   end
 
   def filter(q, {:tag_ids, tag_id}) when is_binary(tag_id) do
@@ -287,6 +283,14 @@ defmodule ValueFlows.Planning.Intent.Queries do
 
   def filter(q, {:input_of_id, id}) when is_binary(id) do
     where(q, [intent: c], c.input_of_id == ^id)
+  end
+
+  def filter(q, {:input_of_id, ids}) when is_list(ids) do
+    where(q, [intent: c], c.input_of_id in ^ids)
+  end
+
+  def filter(q, {:output_of_id, ids}) when is_list(ids) do
+    where(q, [intent: c], c.output_of_id in ^ids)
   end
 
   def filter(q, {:planned_within_id, id}) when is_binary(id) do

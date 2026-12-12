@@ -94,4 +94,26 @@ defmodule ValueFlows.Planning.Commitment.GraphQLTest do
       assert %{"errors" => [_ | _]} = gql_post_200(user_conn(user), %{query: query})
     end
   end
+
+  describe "commitment location" do
+    test "a commitment has no atLocation field, and its create and update params have no atLocation" do
+      conn = user_conn(fake_agent!())
+
+      # control: `note` is still there
+      for {kind, type} <- [
+            {"fields", "Commitment"},
+            {"inputFields", "CommitmentCreateParams"},
+            {"inputFields", "CommitmentUpdateParams"}
+          ] do
+        assert %{"data" => %{"__type" => %{^kind => members}}} =
+                 gql_post_200(conn, %{
+                   query: ~s|{ __type(name: "#{type}") { #{kind} { name } } }|
+                 })
+
+        names = Enum.map(members, & &1["name"])
+        assert "note" in names
+        refute "atLocation" in names
+      end
+    end
+  end
 end

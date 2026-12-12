@@ -218,6 +218,254 @@ defmodule ValueFlows.Process.GraphQLTest do
     end
   end
 
+  describe "hasInput and hasOutput" do
+    @flow_query """
+    query test($first: Int) {
+      processes(first: $first) {
+        edges {
+          node {
+            id
+            hasInput { __typename ... on Intent { id } ... on Commitment { id } ... on EconomicEvent { id } }
+            hasOutput { __typename ... on Intent { id } ... on Commitment { id } ... on EconomicEvent { id } }
+            intendedInputs { id }
+            committedInputs { id }
+            observedInputs { id }
+            intendedOutputs { id }
+            committedOutputs { id }
+            observedOutputs { id }
+          }
+        }
+      }
+    }
+    """
+
+    defp flow_nodes(conn, first) do
+      assert %{"data" => %{"processes" => %{"edges" => edges}}} =
+               gql_post_200(conn, %{query: @flow_query, variables: %{first: first}})
+
+      Map.new(edges, fn %{"node" => node} -> {node["id"], node} end)
+    end
+
+    defp flow_ids(items), do: items |> Enum.map(& &1["id"]) |> Enum.sort()
+
+    defp fake_flows!(user, process, direction, boundaries) do
+      of = %{input: :input_of, output: :output_of}[direction]
+
+      {:ok, commitment} =
+        ValueFlows.Planning.Commitment.Commitments.create(user, %{
+          :action => "work",
+          :has_point_in_time => nil,
+          of => process.id,
+          :to_boundaries => boundaries
+        })
+
+      %{
+        intent:
+          fake_intent!(user, %{
+            :action => "work",
+            :provider => user,
+            of => process.id,
+            :to_boundaries => boundaries
+          }),
+        commitment: commitment,
+        event:
+          fake_economic_event!(user, %{
+            :has_point_in_time => nil,
+            of => process.id,
+            :to_boundaries => boundaries
+          })
+      }
+    end
+
+    test "give each process its intents, commitments and events with their types, as the old fields do, hide another user's private ones, and the queries do not grow with the processes" do
+      user = fake_agent!()
+      other = repo().preload(fake_agent!(), character: [:peered])
+
+      processes =
+        for _ <- 1..3 do
+          process = fake_process!(user, %{to_boundaries: "public"})
+
+          %{
+            process: process,
+            inputs: fake_flows!(user, process, :input, "public"),
+            outputs: fake_flows!(user, process, :output, "public")
+          }
+        end
+
+      # control: private flows on the first process stay out for another user
+      first = hd(processes).process
+      hidden_in = fake_flows!(user, first, :input, "private")
+      hidden_out = fake_flows!(user, first, :output, "private")
+
+      # a process with several flows of one kind lists them all
+      extra =
+        fake_intent!(user, %{
+          action: "work",
+          provider: user,
+          input_of: first.id,
+          to_boundaries: "public"
+        })
+
+      conn = user_conn(other)
+      {nodes, many} = Bonfire.Common.Testing.count_queries(fn -> flow_nodes(conn, 3) end)
+
+      for %{process: process, inputs: inputs, outputs: outputs} <- processes do
+        node = nodes[process.id]
+
+        for {field, flows, old} <- [
+              {"hasInput", inputs, ~w(intendedInputs committedInputs observedInputs)},
+              {"hasOutput", outputs, ~w(intendedOutputs committedOutputs observedOutputs)}
+            ] do
+          assert Enum.sort(Enum.map(node[field], &{&1["__typename"], &1["id"]})) ==
+                   Enum.sort(
+                     [
+                       {"Intent", flows.intent.id},
+                       {"Commitment", flows.commitment.id},
+                       {"EconomicEvent", flows.event.id}
+                     ] ++
+                       if(field == "hasInput" and process.id == first.id,
+                         do: [{"Intent", extra.id}],
+                         else: []
+                       )
+                   )
+
+          assert flow_ids(node[field]) == flow_ids(Enum.flat_map(old, &node[&1]))
+        end
+      end
+
+      hidden = for h <- [hidden_in, hidden_out], x <- Map.values(h), do: x.id
+      shown = Enum.flat_map(Map.values(nodes), &(&1["hasInput"] ++ &1["hasOutput"]))
+      assert Enum.all?(hidden, &(&1 not in Enum.map(shown, fn s -> s["id"] end)))
+
+      {_, one} = Bonfire.Common.Testing.count_queries(fn -> flow_nodes(conn, 1) end)
+      assert many == one, "3 processes took #{many} queries, 1 process took #{one}"
+    end
+  end
+
+  describe "intendedInputs and intendedOutputs with the filters the board and process pages pass" do
+    @page_filter_query """
+    query test($first: Int, $search: String, $provider: [ID!]) {
+      processes(first: $first) {
+        edges {
+          node {
+            id
+            all: intendedInputs { id }
+            searched: intendedInputs(filter: {searchString: $search}) { id }
+            worked: intendedInputs(filter: {action: ["work"], providerId: $provider}) { id }
+            allOut: intendedOutputs { id }
+            searchedOut: intendedOutputs(filter: {searchString: $search}) { id }
+          }
+        }
+      }
+    }
+    """
+
+    test "each process gets only its own intents that match, the unfiltered field still gives all of them, and the queries do not grow with the processes" do
+      user = fake_agent!()
+      category = Bonfire.Classify.Simulate.fake_category!(user)
+      url = Bonfire.Common.URIs.canonical_url(category, preload_if_needed: true)
+
+      rows =
+        for i <- 1..3 do
+          process = fake_process!(user)
+
+          mk = fn of, name, attrs ->
+            fake_intent!(
+              user,
+              Map.merge(%{of => process.id, action: "work", provider: user, name: name}, attrs)
+            )
+          end
+
+          %{
+            process: process,
+            in_match: mk.(:input_of, "weeding bed #{i}", %{resource_classified_as: [url]}),
+            in_other: mk.(:input_of, "watering pot #{i}", %{action: "use"}),
+            out_match: mk.(:output_of, "weeding row #{i}", %{}),
+            out_other: mk.(:output_of, "watering row #{i}", %{})
+          }
+        end
+
+      conn = user_conn(user)
+
+      fetch = fn first ->
+        assert %{"data" => %{"processes" => %{"edges" => edges}}} =
+                 gql_post_200(conn, %{
+                   query: @page_filter_query,
+                   variables: %{
+                     first: first,
+                     search: "weeding",
+                     provider: [user.id]
+                   }
+                 })
+
+        Map.new(edges, fn %{"node" => node} -> {node["id"], node} end)
+      end
+
+      ids = fn items -> items |> Enum.map(& &1["id"]) |> Enum.sort() end
+
+      {nodes, many} = Bonfire.Common.Testing.count_queries(fn -> fetch.(3) end)
+
+      for %{process: process} = row <- rows do
+        node = nodes[process.id]
+        assert ids.(node["all"]) == Enum.sort([row.in_match.id, row.in_other.id])
+        assert ids.(node["searched"]) == [row.in_match.id]
+        assert ids.(node["worked"]) == [row.in_match.id]
+        assert ids.(node["allOut"]) == Enum.sort([row.out_match.id, row.out_other.id])
+        assert ids.(node["searchedOut"]) == [row.out_match.id]
+      end
+
+      {_, one} = Bonfire.Common.Testing.count_queries(fn -> fetch.(1) end)
+      assert many == one, "3 processes took #{many} queries, 1 process took #{one}"
+    end
+
+    test "the resourceClassifiedAs filter gives each process only its own classified intents" do
+      user = fake_agent!()
+      category = Bonfire.Classify.Simulate.fake_category!(user)
+      url = Bonfire.Common.URIs.canonical_url(category, preload_if_needed: true)
+
+      rows =
+        for i <- 1..3 do
+          process = fake_process!(user)
+
+          %{
+            process: process,
+            match:
+              fake_intent!(user, %{
+                input_of: process.id,
+                action: "work",
+                provider: user,
+                name: "classified #{i}",
+                resource_classified_as: [url]
+              }),
+            other:
+              fake_intent!(user, %{
+                input_of: process.id,
+                action: "work",
+                provider: user,
+                name: "plain #{i}"
+              })
+          }
+        end
+
+      query = """
+      query test($classified: [URI!]) {
+        processes(first: 3) {
+          edges { node { id intendedInputs(filter: {resourceClassifiedAs: $classified}) { id } } }
+        }
+      }
+      """
+
+      assert %{"data" => %{"processes" => %{"edges" => edges}}} =
+               gql_post_200(user_conn(user), %{query: query, variables: %{classified: [url]}})
+
+      nodes = Map.new(edges, fn %{"node" => node} -> {node["id"], node} end)
+
+      for %{process: process, match: match} <- rows do
+        assert Enum.map(nodes[process.id]["intendedInputs"], & &1["id"]) == [match.id]
+      end
+    end
+  end
+
   describe "deleteProcess" do
     test "deletes an existing process" do
       user = fake_agent!()
