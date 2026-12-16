@@ -5,6 +5,15 @@ defmodule ValueFlows.Util do
 
   import Untangle
 
+  @doc """
+  Applies a query step that touches the location tables of `bonfire_geolocate` (the join, its filters and its preload, all together) only when `Bonfire.Geolocate.Geolocation` is enabled, and otherwise returns the query as it was.
+
+  Skipping the join alone is not enough, since a `where` or `preload` that uses its binding would fail next, so wrap the whole step. Limitation: the query then runs without the step, so a location filter widens the result instead of narrowing it. For other optional extensions, check `Bonfire.Common.Extend.module_enabled?/2` the same way.
+  """
+  def with_location(q, fun) when is_function(fun, 1) do
+    if Bonfire.Common.Extend.module_enabled?(Bonfire.Geolocate.Geolocation), do: fun.(q), else: q
+  end
+
   def common_filters(q, unknown_filter) do
     error(unknown_filter, "Unknown query filter, skipping")
     q

@@ -142,6 +142,44 @@ defmodule ValueFlows.EconomicResource.EconomicResourcesTest do
     end
   end
 
+  describe "many, with their location" do
+    setup tags do
+      # before anything asks whether geolocate is enabled: that answer is cached per process
+      if tags[:geolocate_disabled],
+        do:
+          Process.put([:bonfire_geolocate, Bonfire.Geolocate.Geolocation, :modularity], :disabled)
+
+      user = fake_agent!()
+      context = fake_agent!()
+      location = fake_geolocation!(user)
+
+      resource =
+        fake_economic_resource!(user, %{in_scope_of: [context.id], current_location: location.id})
+
+      {:ok, context: context, resource: resource, location: location}
+    end
+
+    test "loads the location", %{context: context, resource: resource, location: location} do
+      assert [listed] =
+               EconomicResources.many!(context_id: context.id, preload: :current_location)
+
+      assert listed.id == resource.id
+      assert listed.current_location.id == location.id
+    end
+
+    @tag :geolocate_disabled
+    test "with geolocate disabled, lists the resources without their location", %{
+      context: context,
+      resource: resource
+    } do
+      assert [listed] =
+               EconomicResources.many!(context_id: context.id, preload: :current_location)
+
+      assert listed.id == resource.id
+      assert match?(%Ecto.Association.NotLoaded{}, listed.current_location)
+    end
+  end
+
   describe "update" do
     test "update an existing resource" do
       user = fake_agent!()

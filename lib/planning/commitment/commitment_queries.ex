@@ -159,27 +159,33 @@ defmodule ValueFlows.Planning.Commitment.Queries do
     do: where(q, [commitment: c], c.action_id == ^id)
 
   def filter(q, {:at_location_id, at_location_id}) do
-    q
-    |> join_to(:geolocation)
-    |> preload(:at_location)
-    |> where([commitment: c], c.at_location_id == ^at_location_id)
+    ValueFlows.Util.with_location(q, fn q ->
+      q
+      |> join_to(:geolocation)
+      |> preload(:at_location)
+      |> where([commitment: c], c.at_location_id == ^at_location_id)
+    end)
   end
 
   def filter(q, {:near_point, geom_point, :distance_meters, meters}) do
-    q
-    |> join_to(:geolocation)
-    |> preload(:at_location)
-    |> where(
-      [commitment: c, geolocation: g],
-      st_dwithin_in_meters(g.geom, ^geom_point, ^meters)
-    )
+    ValueFlows.Util.with_location(q, fn q ->
+      q
+      |> join_to(:geolocation)
+      |> preload(:at_location)
+      |> where(
+        [commitment: c, geolocation: g],
+        st_dwithin_in_meters(g.geom, ^geom_point, ^meters)
+      )
+    end)
   end
 
   def filter(q, {:location_within, geom_point}) do
-    q
-    |> join_to(:geolocation)
-    |> preload(:at_location)
-    |> where([commitment: c, geolocation: g], st_within(g.geom, ^geom_point))
+    ValueFlows.Util.with_location(q, fn q ->
+      q
+      |> join_to(:geolocation)
+      |> preload(:at_location)
+      |> where([commitment: c, geolocation: g], st_within(g.geom, ^geom_point))
+    end)
   end
 
   def filter(q, {:tag_ids, ids}) when is_list(ids) do
@@ -282,10 +288,10 @@ defmodule ValueFlows.Planning.Commitment.Queries do
       :output_of,
       :creator,
       :context,
-      :at_location,
       :resource_inventoried_as,
       :resource_conforms_to
     ])
+    |> ValueFlows.Util.with_location(&preload(&1, :at_location))
     |> filter({:preload, :quantities})
   end
 

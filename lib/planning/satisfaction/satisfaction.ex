@@ -92,14 +92,15 @@ defmodule ValueFlows.Planning.Satisfaction do
   def measure_fields(),
     do: [:resource_quantity, :effort_quantity]
 
-  @behaviour Bonfire.Common.SchemaModule
-  @impl true
-  def context_module(),
-    do: ValueFlows.Planning.Satisfaction.Satisfactions
-
-  @impl true
-  def query_module(),
-    do: ValueFlows.Planning.Satisfaction.Queries
+  # The table is dropped and this schema is kept only so the old migrations compile, so it does not declare SchemaModule (which would make the boot check report its table missing).
+  # @behaviour Bonfire.Common.SchemaModule
+  # @impl true
+  # def context_module(),
+  #   do: ValueFlows.Planning.Satisfaction.Satisfactions
+  #
+  # @impl true
+  # def query_module(),
+  #   do: ValueFlows.Planning.Satisfaction.Queries
 
   def follow_filters(),
     do: [:default]

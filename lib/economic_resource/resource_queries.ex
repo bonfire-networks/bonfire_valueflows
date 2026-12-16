@@ -236,35 +236,43 @@ defmodule ValueFlows.EconomicResource.Queries do
 
   def filter(q, {:current_location_id, current_location_ids})
       when is_list(current_location_ids) do
-    q
-    |> join_to(:geolocation)
-    |> preload(:current_location)
-    |> where([resource: c], c.current_location_id in ^current_location_ids)
+    ValueFlows.Util.with_location(q, fn q ->
+      q
+      |> join_to(:geolocation)
+      |> preload(:current_location)
+      |> where([resource: c], c.current_location_id in ^current_location_ids)
+    end)
   end
 
   def filter(q, {:current_location_id, current_location_id})
       when is_binary(current_location_id) do
-    q
-    |> join_to(:geolocation)
-    |> preload(:current_location)
-    |> where([resource: c], c.current_location_id == ^current_location_id)
+    ValueFlows.Util.with_location(q, fn q ->
+      q
+      |> join_to(:geolocation)
+      |> preload(:current_location)
+      |> where([resource: c], c.current_location_id == ^current_location_id)
+    end)
   end
 
   def filter(q, {:near_point, geom_point, :distance_meters, meters}) do
-    q
-    |> join_to(:geolocation)
-    |> preload(:current_location)
-    |> where(
-      [resource: c, geolocation: g],
-      st_dwithin_in_meters(g.geom, ^geom_point, ^meters)
-    )
+    ValueFlows.Util.with_location(q, fn q ->
+      q
+      |> join_to(:geolocation)
+      |> preload(:current_location)
+      |> where(
+        [resource: c, geolocation: g],
+        st_dwithin_in_meters(g.geom, ^geom_point, ^meters)
+      )
+    end)
   end
 
   def filter(q, {:location_within, geom_point}) do
-    q
-    |> join_to(:geolocation)
-    |> preload(:current_location)
-    |> where([resource: c, geolocation: g], st_within(g.geom, ^geom_point))
+    ValueFlows.Util.with_location(q, fn q ->
+      q
+      |> join_to(:geolocation)
+      |> preload(:current_location)
+      |> where([resource: c, geolocation: g], st_within(g.geom, ^geom_point))
+    end)
   end
 
   def filter(q, {:tag_ids, ids}) when is_list(ids) do
@@ -334,16 +342,17 @@ defmodule ValueFlows.EconomicResource.Queries do
   end
 
   def filter(q, {:preload, :all}) do
-    preload(q, [
+    q
+    |> preload([
       :accounting_quantity,
       :onhand_quantity,
       :unit_of_effort,
       :primary_accountable,
-      :current_location,
       :contained_in,
       :conforms_to,
       :image
     ])
+    |> ValueFlows.Util.with_location(&preload(&1, :current_location))
   end
 
   def filter(q, {:preload, :primary_accountable}) do
@@ -361,9 +370,11 @@ defmodule ValueFlows.EconomicResource.Queries do
   end
 
   def filter(q, {:preload, :current_location}) do
-    q
-    |> join_to(:geolocation)
-    |> preload(:current_location)
+    ValueFlows.Util.with_location(q, fn q ->
+      q
+      |> join_to(:geolocation)
+      |> preload(:current_location)
+    end)
 
     # preload(q, [geolocation: g], current_location: g)
   end
