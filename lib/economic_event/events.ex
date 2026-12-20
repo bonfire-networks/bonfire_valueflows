@@ -153,7 +153,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
   def inputs_of(process, action_id) when not is_nil(action_id) do
     case uid(process) do
       id when is_binary(id) ->
-        many([:default, input_of_id: id, action_id: action_id])
+        many([:default, input_of_id: id, action_id: action_id, order: [asc: :id]])
 
       _ ->
         {:ok, nil}
@@ -162,7 +162,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
 
   def inputs_of(process, _) do
     case uid(process) do
-      id when is_binary(id) -> many([:default, input_of_id: id])
+      id when is_binary(id) -> many([:default, input_of_id: id, order: [asc: :id]])
       _ -> {:ok, nil}
     end
   end
@@ -172,7 +172,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
   def outputs_of(process, action_id) when not is_nil(action_id) do
     case uid(process) do
       id when is_binary(id) ->
-        many([:default, output_of_id: id, action_id: action_id])
+        many([:default, output_of_id: id, action_id: action_id, order: [asc: :id]])
 
       _ ->
         {:ok, nil}
@@ -181,7 +181,7 @@ defmodule ValueFlows.EconomicEvent.EconomicEvents do
 
   def outputs_of(process, _) do
     case uid(process) do
-      id when is_binary(id) -> many([:default, output_of_id: id])
+      id when is_binary(id) -> many([:default, output_of_id: id, order: [asc: :id]])
       _ -> {:ok, nil}
     end
   end

@@ -340,6 +340,10 @@ defmodule ValueFlows.EconomicEvent.Queries do
     filter(q, order: [desc: :id])
   end
 
+  def filter(q, {:order, [asc: :id]}) do
+    order_by(q, [event: c], asc: c.id)
+  end
+
   def filter(q, {:order, [desc: :id]}) do
     order_by(q, [event: c, id: id],
       desc: coalesce(id.count, 0),
